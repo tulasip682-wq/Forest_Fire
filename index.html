@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>FOREST FIRE — 2D Survival Arcade</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+
+    <!-- ==================== MAIN MENU SCREEN ==================== -->
+    <section id="screen-menu" class="screen active" aria-label="Main Menu">
+      <canvas id="menu-bg-canvas" aria-hidden="true"></canvas>
+      <div class="menu-vignette" aria-hidden="true"></div>
+
+      <div class="menu-container">
+        <div class="menu-badge">2D SURVIVAL ARCADE</div>
+        <h1 class="game-title">FOREST FIRE</h1>
+        <p class="game-subtitle">"Find your path. Escape the flames."</p>
+
+        <nav class="menu-actions" aria-label="Main Menu Navigation">
+          <button id="btn-play-game" class="btn btn-primary btn-lg">
+            <span class="btn-icon">&#9654;</span>
+            <span>PLAY GAME</span>
+          </button>
+          <button id="btn-level-select" class="btn btn-secondary">
+            <span class="btn-icon">&#9783;</span>
+            <span>LEVEL SELECTION</span>
+          </button>
+          <button id="btn-how-to-play-main" class="btn btn-secondary">
+            <span class="btn-icon">?</span>
+            <span>HOW TO PLAY</span>
+          </button>
+          <button id="btn-sound-toggle" class="btn btn-outline" aria-pressed="true">
+            <span class="btn-icon" id="sound-icon">&#128266;</span>
+            <span id="sound-label">SOUND: ON</span>
+          </button>
+        </nav>
+
+        <div class="menu-footer-note">
+          Use <strong>WASD</strong> or <strong>Arrow Keys</strong> (or Touch Controls) &bull; Shift to Sprint
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== GENERAL HOW TO PLAY MODAL ==================== -->
+    <div id="modal-general-help" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="general-help-title">
+      <div class="modal-card help-modal-card">
+        <div class="modal-header">
+          <h2 id="general-help-title">HOW TO PLAY FOREST FIRE</h2>
+          <button id="btn-close-general-help" class="icon-btn" aria-label="Close How to Play">&times;</button>
+        </div>
+        <div class="help-grid">
+          <div class="help-block">
+            <h3>&#127939; Objective</h3>
+            <p>Navigate through the burning forest to reach the glowing green <strong>EVACUATION ZONE</strong> before the wildfire cuts off all routes or time runs out.</p>
+          </div>
+          <div class="help-block">
+            <h3>&#127918; Controls</h3>
+            <ul>
+              <li><strong>WASD / Arrow Keys:</strong> Move in any direction</li>
+              <li><strong>Hold Shift:</strong> Sprint (uses Stamina)</li>
+              <li><strong>Touch D-Pad:</strong> Available on touch/mobile screens</li>
+              <li><strong>P or Esc:</strong> Pause game</li>
+            </ul>
+          </div>
+          <div class="help-block">
+            <h3>&#128293; Wildfire &amp; Hazards</h3>
+            <ul>
+              <li><strong>Amber Warning Glow:</strong> Area is about to catch fire—move away!</li>
+              <li><strong>Active Flames:</strong> Block movement and deal severe heat nearby.</li>
+              <li><strong>Smoke Clouds:</strong> Lower visibility and drain stamina.</li>
+              <li><strong>Falling Branches (Lvl 2):</strong> Watch the pulsing red warning target before impact.</li>
+            </ul>
+          </div>
+          <div class="help-block">
+            <h3>&#128161; Hint Lifelines</h3>
+            <p>Each attempt gives you <strong>3 Hint Lifelines</strong> calculated from the live fire map: <em>Fire Clue</em>, <em>Safe Route</em>, and <em>Escape Guidance</em>.</p>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-general-help-ok" class="btn btn-primary">GOT IT!</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== LEVEL SELECTION SCREEN ==================== -->
+    <section id="screen-levels" class="screen" aria-label="Level Selection">
+      <div class="screen-wrapper">
+        <header class="screen-header">
+          <button id="btn-levels-back" class="btn btn-outline btn-sm">&larr; MAIN MENU</button>
+          <div class="screen-title-group">
+            <h2>LEVEL SELECTION</h2>
+            <p class="screen-desc">Complete Level 1 to unlock the burning dense forest in Level 2.</p>
+          </div>
+          <button id="btn-reset-progress" class="btn btn-danger-outline btn-sm">RESET PROGRESS</button>
+        </header>
+
+        <div id="level-lock-toast" class="toast-banner hidden" role="alert">
+          Complete Level 1 to unlock this level!
+        </div>
+
+        <div id="levels-grid" class="levels-grid">
+          <!-- Populated dynamically with exactly 2 level cards -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== HOW TO PLAY THIS LEVEL CARD ==================== -->
+    <section id="screen-briefing" class="screen" aria-label="How to Play This Level">
+      <div class="briefing-wrapper">
+        <div class="briefing-card">
+          <div class="briefing-top-bar">
+            <span class="briefing-kicker">HOW TO PLAY THIS LEVEL</span>
+            <span id="briefing-diff-badge" class="diff-badge">EASY</span>
+          </div>
+
+          <div class="briefing-header">
+            <div>
+              <h2 id="briefing-title">LEVEL 1 – THE FIRST ESCAPE</h2>
+              <p id="briefing-env" class="briefing-env">Environment: Green Forest</p>
+            </div>
+            <div class="briefing-preview-box">
+              <canvas id="briefing-preview-canvas" width="220" height="140" aria-label="Level Preview"></canvas>
+              <span class="preview-caption">Tactical Map Preview</span>
+            </div>
+          </div>
+
+          <p id="briefing-desc" class="briefing-desc"></p>
+
+          <div class="briefing-sections">
+            <div class="briefing-box mission-box">
+              <h3>YOUR MISSION</h3>
+              <p id="briefing-mission"></p>
+            </div>
+
+            <div class="briefing-box">
+              <h3>CHALLENGES</h3>
+              <ul id="briefing-challenges"></ul>
+            </div>
+
+            <div class="briefing-box">
+              <h3>CONTROLS</h3>
+              <ul id="briefing-controls"></ul>
+            </div>
+
+            <div class="briefing-box tips-box">
+              <h3>SURVIVAL TIPS</h3>
+              <ul id="briefing-tips"></ul>
+            </div>
+          </div>
+
+          <div class="briefing-actions">
+            <button id="btn-briefing-back" class="btn btn-outline">BACK TO LEVELS</button>
+            <button id="btn-start-level" class="btn btn-primary btn-lg">
+              <span>&#9654;</span> START LEVEL
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== GAMEPLAY SCREEN ==================== -->
+    <section id="screen-game" class="screen" aria-label="Gameplay Screen">
+      <!-- Top HUD Bar -->
+      <header class="game-hud-top">
+        <div class="hud-left">
+          <div class="hud-level-pill">
+            <span id="hud-level-name">LEVEL 1 – THE FIRST ESCAPE</span>
+            <span id="hud-difficulty" class="diff-badge diff-easy">EASY</span>
+          </div>
+          <div class="hud-objective" id="hud-objective">Reach the green Evacuation Zone</div>
+        </div>
+
+        <div class="hud-center">
+          <div class="hud-stat">
+            <span class="hud-label">TIME</span>
+            <span id="hud-timer" class="hud-value mono">01:30</span>
+          </div>
+          <div class="hud-stat">
+            <span class="hud-label">SCORE</span>
+            <span id="hud-score" class="hud-value mono">0</span>
+          </div>
+          <div class="hud-stat">
+            <span class="hud-label">EVAC DISTANCE</span>
+            <span id="hud-distance" class="hud-value mono">-- m</span>
+          </div>
+          <div class="hud-stat">
+            <span class="hud-label">FIRE DANGER</span>
+            <span id="hud-fire-danger" class="danger-pill danger-low">LOW</span>
+          </div>
+        </div>
+
+        <div class="hud-right">
+          <button id="btn-hud-sound" class="btn btn-icon-only" title="Toggle Sound" aria-label="Toggle Sound">&#128266;</button>
+          <button id="btn-pause" class="btn btn-secondary btn-sm">PAUSE</button>
+          <button id="btn-restart" class="btn btn-outline btn-sm">RESTART</button>
+          <button id="btn-home" class="btn btn-outline btn-sm">HOME</button>
+        </div>
+      </header>
+
+      <!-- Main Workspace: Canvas + Side Panel -->
+      <div class="game-main-area">
+        <div class="canvas-stage">
+          <!-- Status Bars above Canvas (outside map area so nothing covers routes) -->
+          <div class="vitals-strip">
+            <div class="vital-group">
+              <span class="vital-label">&#10084; HEALTH</span>
+              <div class="bar-track">
+                <div id="hud-health-bar" class="bar-fill health-fill" style="width: 100%"></div>
+              </div>
+              <span id="hud-health-text" class="vital-num mono">100%</span>
+            </div>
+            <div class="vital-group">
+              <span class="vital-label">&#9889; STAMINA</span>
+              <div class="bar-track">
+                <div id="hud-stamina-bar" class="bar-fill stamina-fill" style="width: 100%"></div>
+              </div>
+              <span id="hud-stamina-text" class="vital-num mono">100%</span>
+            </div>
+            <div class="vital-legend">
+              <span class="legend-item"><i class="dot dot-evac"></i>Evacuation</span>
+              <span class="legend-item"><i class="dot dot-warn"></i>Igniting</span>
+              <span class="legend-item"><i class="dot dot-fire"></i>Fire</span>
+              <span class="legend-item"><i class="dot dot-safe"></i>Safe Route</span>
+            </div>
+          </div>
+
+          <div class="canvas-container">
+            <canvas id="game-canvas"></canvas>
+
+            <!-- Touch Controls Overlay (shown on touch devices or toggle) -->
+            <div id="touch-controls" class="touch-controls hidden" aria-label="Touch Controls">
+              <div class="dpad">
+                <button class="dpad-btn dpad-up" data-dir="up" aria-label="Move Up">&#9650;</button>
+                <button class="dpad-btn dpad-left" data-dir="left" aria-label="Move Left">&#9664;</button>
+                <button class="dpad-btn dpad-right" data-dir="right" aria-label="Move Right">&#9654;</button>
+                <button class="dpad-btn dpad-down" data-dir="down" aria-label="Move Down">&#9660;</button>
+              </div>
+              <button id="btn-touch-sprint" class="touch-sprint-btn">SPRINT</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Side Panel: HINT LIFELINES & Live Alert -->
+        <aside class="game-sidebar" aria-label="Hint Lifelines">
+          <div class="lifelines-panel">
+            <div class="panel-header">
+              <h3>HINT LIFELINES</h3>
+              <span id="hints-remaining-badge" class="hints-badge">3 LEFT</span>
+            </div>
+            <p class="panel-sub">Calculated live from current fire positions &amp; safe paths.</p>
+
+            <div class="lifelines-list">
+              <button id="btn-hint-1" class="lifeline-btn" data-hint="1">
+                <div class="lifeline-num">1</div>
+                <div class="lifeline-info">
+                  <span class="lifeline-name">FIRE CLUE</span>
+                  <span class="lifeline-desc">Subtle alert on fire spread</span>
+                </div>
+                <span class="lifeline-status">USE</span>
+              </button>
+
+              <button id="btn-hint-2" class="lifeline-btn" data-hint="2">
+                <div class="lifeline-num">2</div>
+                <div class="lifeline-info">
+                  <span class="lifeline-name">SAFE ROUTE</span>
+                  <span class="lifeline-desc">Highlight safer corridor</span>
+                </div>
+                <span class="lifeline-status">USE</span>
+              </button>
+
+              <button id="btn-hint-3" class="lifeline-btn" data-hint="3">
+                <div class="lifeline-num">3</div>
+                <div class="lifeline-info">
+                  <span class="lifeline-name">ESCAPE GUIDANCE</span>
+                  <span class="lifeline-desc">Show next safe waypoint</span>
+                </div>
+                <span class="lifeline-status">USE</span>
+              </button>
+            </div>
+
+            <!-- Active Hint Output Box -->
+            <div id="hint-output-box" class="hint-output hidden" aria-live="polite">
+              <div id="hint-output-header" class="hint-output-header">FIRE CLUE</div>
+              <p id="hint-output-text"></p>
+            </div>
+
+            <!-- Special Card for Lifeline 3: YOUR NEXT MOVE! -->
+            <div id="next-move-card" class="next-move-card hidden" aria-live="polite">
+              <div class="next-move-title">&#129517; YOUR NEXT MOVE!</div>
+              <p id="next-move-text"></p>
+            </div>
+          </div>
+
+          <div class="sidebar-footer-controls">
+            <button id="btn-toggle-touch" class="btn btn-outline btn-xs">SHOW TOUCH PAD</button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== PAUSE OVERLAY ==================== -->
+    <div id="overlay-pause" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+      <div class="modal-card state-card">
+        <div class="state-icon">&#9208;</div>
+        <h2 id="pause-title">GAME PAUSED</h2>
+        <p class="state-sub">The wildfire and countdown are paused.</p>
+        <div class="modal-actions-stack">
+          <button id="btn-pause-resume" class="btn btn-primary">RESUME</button>
+          <button id="btn-pause-restart" class="btn btn-secondary">RESTART LEVEL</button>
+          <button id="btn-pause-menu" class="btn btn-outline">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== WIN OVERLAY ==================== -->
+    <div id="overlay-win" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="win-title">
+      <div class="modal-card state-card win-card">
+        <div class="state-icon">&#127794;&#9989;</div>
+        <h2 id="win-title">ESCAPE SUCCESSFUL!</h2>
+        <p id="win-subtitle" class="state-sub">You reached the evacuation point safely!</p>
+
+        <div id="win-stars" class="stars-row" aria-label="Star Rating">
+          <span class="star">&#9733;</span>
+          <span class="star">&#9733;</span>
+          <span class="star">&#9733;</span>
+        </div>
+
+        <div class="results-stats">
+          <div class="result-row"><span>Final Score</span><strong id="win-score" class="mono">0</strong></div>
+          <div class="result-row"><span>Completion Time</span><strong id="win-time" class="mono">00:00</strong></div>
+          <div class="result-row"><span>Health Remaining</span><strong id="win-health" class="mono">100%</strong></div>
+          <div class="result-row"><span>Hints Used</span><strong id="win-hints" class="mono">0 / 3</strong></div>
+        </div>
+
+        <div id="win-unlock-banner" class="unlock-banner hidden">
+          &#128275; LEVEL 2 – THE BURNING FOREST UNLOCKED!
+        </div>
+
+        <div class="modal-actions-stack">
+          <button id="btn-win-next" class="btn btn-primary">NEXT LEVEL</button>
+          <button id="btn-win-replay" class="btn btn-secondary">REPLAY</button>
+          <button id="btn-win-levels" class="btn btn-outline">LEVEL SELECTION</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== LOSE OVERLAY ==================== -->
+    <div id="overlay-lose" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="lose-title">
+      <div class="modal-card state-card lose-card">
+        <div class="state-icon">&#128293;</div>
+        <h2 id="lose-title">TRAPPED BY THE FIRE!</h2>
+        <p id="lose-reason" class="lose-reason">The wildfire cut off your escape route.</p>
+
+        <div class="modal-actions-stack">
+          <button id="btn-lose-retry" class="btn btn-primary">TRY AGAIN</button>
+          <button id="btn-lose-levels" class="btn btn-outline">LEVEL SELECTION</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== FINAL VICTORY SCREEN (LEVEL 2 COMPLETE) ==================== -->
+    <div id="overlay-victory" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="victory-title">
+      <canvas id="victory-confetti-canvas" aria-hidden="true"></canvas>
+      <div class="modal-card state-card victory-card">
+        <div class="state-icon">&#127942;</div>
+        <h2 id="victory-title">YOU ESCAPED THE FOREST FIRE!</h2>
+        <p class="state-sub">All evacuation zones reached. You mastered every wildfire challenge!</p>
+
+        <div class="victory-levels-summary">
+          <div class="victory-lvl-badge">&#10004; Level 1: The First Escape</div>
+          <div class="victory-lvl-badge">&#10004; Level 2: The Burning Forest</div>
+        </div>
+
+        <div class="results-stats">
+          <div class="result-row"><span>Final Total Score</span><strong id="victory-total-score" class="mono">0</strong></div>
+          <div class="result-row"><span>Overall Completion Time</span><strong id="victory-total-time" class="mono">00:00</strong></div>
+          <div class="result-row"><span>Level 2 Score</span><strong id="victory-lvl2-score" class="mono">0</strong></div>
+          <div class="result-row"><span>Level 2 Hints Used</span><strong id="victory-lvl2-hints" class="mono">0 / 3</strong></div>
+        </div>
+
+        <div class="modal-actions-stack">
+          <button id="btn-victory-play-again" class="btn btn-primary">PLAY AGAIN</button>
+          <button id="btn-victory-levels" class="btn btn-secondary">LEVEL SELECTION</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== RESET PROGRESS CONFIRMATION ==================== -->
+    <div id="modal-reset-confirm" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="reset-title">
+      <div class="modal-card state-card">
+        <h2 id="reset-title">RESET PROGRESS?</h2>
+        <p class="state-sub">This will clear your completed levels, best scores, best times, and re-lock Level 2.</p>
+        <div class="modal-actions">
+          <button id="btn-reset-cancel" class="btn btn-outline">CANCEL</button>
+          <button id="btn-reset-confirm" class="btn btn-danger">YES, RESET</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Scripts loaded in dependency order (classic scripts work on both file:// and http://) -->
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/levels.js"></script>
+  <script defer src="js/pathfinding.js"></script>
+  <script defer src="js/renderer.js"></script>
+  <script defer src="js/game.js"></script>
+  <script defer src="js/ui.js"></script>
+</body>
+</html>
