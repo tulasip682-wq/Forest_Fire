@@ -1,8 +1,9 @@
 /**
  * js/renderer.js
  * HTML5 Canvas 2D renderer for FOREST FIRE:
- * terrain, obstacles, animated flames, smoke clouds, falling branch warnings,
- * player walking sprite, hint overlays, and tactical level previews.
+ * terrain types (grass, path, mud, dry brush), obstacles (trees, rocks, buildings),
+ * checkpoints, supply crates, animated flames, wind streaks, smoke visibility fog,
+ * falling obstacle warnings, player walking sprite, and tactical level previews.
  */
 (function (global) {
   'use strict';
@@ -23,7 +24,7 @@
 
   function renderGame(ctx, state, timeSec) {
     const { TILE, FIRE_STATE } = global.ForestLevels;
-    const { level, player, particles, smokeClouds, pendingBranches, activeHint, safeRoutePulse } = state;
+    const { level, player, particles, smokeClouds, pendingBranches, activeHint, safeRoutePulse, inSmoke } = state;
     const ts = level.tileSize;
     const w = level.cols * ts;
     const h = level.rows * ts;
@@ -38,12 +39,11 @@
         const tile = level.tiles[r][c];
         const fire = level.fireGrid[r][c];
 
-        // Grass base
+        // Default grass base
         ctx.fillStyle = (c + r) % 2 === 0 ? '#1b3a24' : '#183420';
         ctx.fillRect(x, y, ts, ts);
 
         if (tile === TILE.GRASS) {
-          // Subtle grass tufts
           ctx.fillStyle = '#244d30';
           ctx.fillRect(x + ts * 0.22, y + ts * 0.3, 3, 5);
           ctx.fillRect(x + ts * 0.68, y + ts * 0.65, 3, 5);
@@ -53,30 +53,85 @@
           ctx.fillStyle = '#6f553d';
           ctx.fillRect(x + ts * 0.2, y + ts * 0.25, 4, 3);
           ctx.fillRect(x + ts * 0.65, y + ts * 0.7, 5, 3);
+        } else if (tile === TILE.MUD) {
+          ctx.fillStyle = '#3e2d20';
+          ctx.fillRect(x, y, ts, ts);
+          ctx.fillStyle = '#523b2a';
+          ctx.beginPath();
+          ctx.ellipse(x + ts * 0.45, y + ts * 0.55, ts * 0.28, ts * 0.16, 0.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (tile === TILE.DRY_BRUSH) {
+          ctx.fillStyle = '#4a4723';
+          ctx.fillRect(x, y, ts, ts);
+          ctx.fillStyle = '#8a7a32';
+          ctx.fillRect(x + ts * 0.2, y + ts * 0.3, 3, 7);
+          ctx.fillRect(x + ts * 0.52, y + ts * 0.55, 3, 7);
+          ctx.fillRect(x + ts * 0.74, y + ts * 0.26, 3, 6);
+        } else if (tile === TILE.CHECKPOINT) {
+          const cp = (level.checkpoints || []).find((item) => item.col === c && item.row === r);
+          const visited = cp && cp.visited;
+          const lost = cp && cp.lost;
+
+          ctx.fillStyle = lost ? '#3f1d1d' : visited ? '#14532d' : '#0f3d56';
+          ctx.fillRect(x, y, ts, ts);
+
+          const pulse = 0.55 + 0.4 * Math.sin(timeSec * 4.5);
+          ctx.strokeStyle = lost
+            ? '#ef4444'
+            : visited
+              ? '#4ade80'
+              : `rgba(56, 189, 248, ${pulse})`;
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(x + 3, y + 3, ts - 6, ts - 6);
+
+          ctx.fillStyle = lost ? '#991b1b' : visited ? '#22c55e' : '#38bdf8';
+          ctx.beginPath();
+          ctx.arc(x + ts / 2, y + ts / 2, ts * 0.28, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#081b26';
+          ctx.font = `bold ${Math.max(8, Math.floor(ts * 0.22))}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(lost ? 'X' : visited ? 'OK' : 'SAFE', x + ts / 2, y + ts / 2 + 1);
+        } else if (tile === TILE.SUPPLY) {
+          ctx.fillStyle = '#5c4632';
+          ctx.fillRect(x + 2, y + 2, ts - 4, ts - 4);
+          ctx.fillStyle = '#15803d';
+          drawRoundedRect(ctx, x + ts * 0.2, y + ts * 0.2, ts * 0.6, ts * 0.6, 5);
+          ctx.fill();
+          ctx.strokeStyle = '#86efac';
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+          ctx.fillStyle = '#ecfdf5';
+          ctx.fillRect(x + ts * 0.44, y + ts * 0.3, ts * 0.12, ts * 0.4);
+          ctx.fillRect(x + ts * 0.3, y + ts * 0.44, ts * 0.4, ts * 0.12);
         } else if (tile === TILE.EVAC) {
-          // Evacuation clearing
-          ctx.fillStyle = '#14532d';
+          const evacUnlocked = (level.checkpointsVisited || 0) >= (level.requiredCheckpoints || 0);
+          ctx.fillStyle = evacUnlocked ? '#14532d' : '#422006';
           ctx.fillRect(x, y, ts, ts);
 
           const pulse = 0.65 + 0.35 * Math.sin(timeSec * 4.5);
-          ctx.strokeStyle = `rgba(74, 222, 128, ${pulse})`;
+          ctx.strokeStyle = evacUnlocked
+            ? `rgba(74, 222, 128, ${pulse})`
+            : `rgba(250, 204, 21, ${pulse})`;
           ctx.lineWidth = 3;
           ctx.strokeRect(x + 3, y + 3, ts - 6, ts - 6);
 
-          ctx.fillStyle = '#22c55e';
+          ctx.fillStyle = evacUnlocked ? '#22c55e' : '#eab308';
           ctx.beginPath();
           ctx.arc(x + ts / 2, y + ts / 2, ts * 0.31, 0, Math.PI * 2);
           ctx.fill();
 
-          ctx.fillStyle = '#052e16';
-          ctx.font = `bold ${Math.max(9, Math.floor(ts * 0.23))}px sans-serif`;
+          ctx.fillStyle = evacUnlocked ? '#052e16' : '#422006';
+          ctx.font = `bold ${Math.max(8, Math.floor(ts * 0.22))}px sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText('EVAC', x + ts / 2, y + ts / 2 + 1);
+          ctx.fillText(evacUnlocked ? 'EVAC' : 'LOCK', x + ts / 2, y + ts / 2 + 1);
         }
 
         // Heat zone indicator next to burning tiles
-        if (fire === FIRE_STATE.NONE && tile !== TILE.EVAC) {
+        if (fire === FIRE_STATE.NONE && tile !== TILE.EVAC && tile !== TILE.CHECKPOINT && tile !== TILE.MUD) {
           let nearFire = false;
           const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
           for (const [dc, dr] of dirs) {
@@ -114,7 +169,7 @@
       }
     }
 
-    // 2. Subtle Safe-Route Breadcrumb / Hint Overlays (below obstacles/player)
+    // 2. Subtle Safe-Route Breadcrumb & Hint Overlays
     if (safeRoutePulse && safeRoutePulse.length > 1) {
       const nextStep = safeRoutePulse[1];
       const nx = nextStep.col * ts + ts / 2;
@@ -161,7 +216,6 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Waypoint beacon
         if (activeHint.waypoint) {
           const wx = activeHint.waypoint.col * ts + ts / 2;
           const wy = activeHint.waypoint.row * ts + ts / 2;
@@ -216,13 +270,22 @@
           ctx.fill();
         } else if (tile === TILE.ROCK) {
           ctx.fillStyle = '#4b5563';
-          drawRoundedRect(ctx, x + ts * 0.14, y + ts * 0.2, ts * 0.72, ts * 0.64, 8);
+          drawRoundedRect(ctx, x + ts * 0.14, y + ts * 0.2, ts * 0.72, ts * 0.64, 7);
           ctx.fill();
           ctx.fillStyle = '#6b7280';
-          drawRoundedRect(ctx, x + ts * 0.2, y + ts * 0.24, ts * 0.48, ts * 0.34, 5);
+          drawRoundedRect(ctx, x + ts * 0.2, y + ts * 0.24, ts * 0.48, ts * 0.34, 4);
           ctx.fill();
+        } else if (tile === TILE.BUILDING) {
+          // Abandoned settlement stone/timber wall
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(x + 2, y + 2, ts - 4, ts - 4);
+          ctx.fillStyle = '#64748b';
+          ctx.fillRect(x + 4, y + 4, ts * 0.42, ts * 0.36);
+          ctx.fillRect(x + ts * 0.5, y + ts * 0.48, ts * 0.4, ts * 0.36);
+          ctx.strokeStyle = '#1e293b';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(x + 2, y + 2, ts - 4, ts - 4);
         } else if (tile === TILE.BARRIER) {
-          // Wooden barricade
           ctx.fillStyle = '#78350f';
           ctx.fillRect(x + ts * 0.1, y + ts * 0.3, ts * 0.8, ts * 0.16);
           ctx.fillRect(x + ts * 0.1, y + ts * 0.58, ts * 0.8, ts * 0.16);
@@ -230,14 +293,12 @@
           ctx.fillRect(x + ts * 0.2, y + ts * 0.18, ts * 0.14, ts * 0.66);
           ctx.fillRect(x + ts * 0.66, y + ts * 0.18, ts * 0.14, ts * 0.66);
         } else if (tile === TILE.BRANCH) {
-          // Fallen log obstacle
           ctx.fillStyle = '#5c3419';
-          drawRoundedRect(ctx, x + ts * 0.1, y + ts * 0.34, ts * 0.8, ts * 0.32, 6);
+          drawRoundedRect(ctx, x + ts * 0.1, y + ts * 0.34, ts * 0.8, ts * 0.32, 5);
           ctx.fill();
           ctx.fillStyle = '#7c4a27';
           ctx.fillRect(x + ts * 0.18, y + ts * 0.41, ts * 0.62, ts * 0.1);
         } else if (tile === TILE.TREE) {
-          // Trunk shadow + layered pine/oak canopy
           ctx.fillStyle = 'rgba(0,0,0,0.28)';
           ctx.beginPath();
           ctx.ellipse(x + ts * 0.5, y + ts * 0.8, ts * 0.32, ts * 0.14, 0, 0, Math.PI * 2);
@@ -257,14 +318,13 @@
           ctx.fill();
         }
 
-        // Animated Burning Fire Tile
         if (fire === FIRE_STATE.BURNING) {
           drawFireTile(ctx, x, y, ts, timeSec, c * 7 + r * 13);
         }
       }
     }
 
-    // 4. Falling Branch Warnings
+    // 4. Collapsing Obstacle Warnings
     for (const br of pendingBranches) {
       const bx = br.col * ts + ts / 2;
       const by = br.row * ts + ts / 2;
@@ -283,9 +343,8 @@
       ctx.arc(bx, by, ts * 0.42 * (1 - ratio * 0.35), 0, Math.PI * 2);
       ctx.stroke();
 
-      // Falling shadow dot shrinking as branch approaches
       ctx.fillStyle = '#fca5a5';
-      ctx.font = `bold ${Math.floor(ts * 0.26)}px sans-serif`;
+      ctx.font = `bold ${Math.floor(ts * 0.25)}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('FALL!', bx, by);
@@ -306,14 +365,14 @@
       ctx.restore();
     }
 
-    // 7. Drifting Smoke Clouds (Level 2 hazard)
+    // 7. Drifting Smoke Clouds
     for (const sc of smokeClouds) {
       const sx = sc.x * ts;
       const sy = sc.y * ts;
       const sr = sc.radiusTiles * ts;
       const grad = ctx.createRadialGradient(sx, sy, sr * 0.15, sx, sy, sr);
-      grad.addColorStop(0, 'rgba(65, 72, 70, 0.72)');
-      grad.addColorStop(0.65, 'rgba(55, 62, 60, 0.48)');
+      grad.addColorStop(0, 'rgba(65, 72, 70, 0.78)');
+      grad.addColorStop(0.65, 'rgba(55, 62, 60, 0.52)');
       grad.addColorStop(1, 'rgba(45, 52, 50, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
@@ -321,7 +380,35 @@
       ctx.fill();
     }
 
-    // 8. Low-Health / Heat Damage Edge Vignette
+    // 8. Thick Smoke Reduced Visibility Fog Overlay (Levels 3, 5, 7, 8)
+    if (level.config.smokeVisibilityRadius) {
+      const visR = level.config.smokeVisibilityRadius * ts * (inSmoke ? 0.68 : 1.0);
+      const darkness = inSmoke ? 0.84 : 0.56;
+      const fog = ctx.createRadialGradient(player.x, player.y, visR * 0.38, player.x, player.y, visR * 1.45);
+      fog.addColorStop(0, 'rgba(15, 20, 18, 0)');
+      fog.addColorStop(0.6, `rgba(18, 22, 20, ${darkness * 0.65})`);
+      fog.addColorStop(1, `rgba(12, 15, 14, ${darkness})`);
+      ctx.fillStyle = fog;
+      ctx.fillRect(0, 0, w, h);
+
+      // Re-draw subtle glowing fire & evac beacon hints through smoke so player has fair orientation
+      const ex = (level.evac.col + 0.5) * ts;
+      const ey = (level.evac.row + 0.5) * ts;
+      const eGlow = ctx.createRadialGradient(ex, ey, 2, ex, ey, ts * 1.1);
+      eGlow.addColorStop(0, 'rgba(74, 222, 128, 0.45)');
+      eGlow.addColorStop(1, 'rgba(74, 222, 128, 0)');
+      ctx.fillStyle = eGlow;
+      ctx.beginPath();
+      ctx.arc(ex, ey, ts * 1.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 9. Animated Wind Streaks (Levels 4, 7, 8)
+    if (level.wind) {
+      drawWindStreaks(ctx, w, h, level.wind, timeSec);
+    }
+
+    // 10. Low-Health / Heat Damage Edge Vignette
     if (player.damageFlash > 0) {
       ctx.save();
       ctx.fillStyle = `rgba(239, 68, 68, ${Math.min(0.35, player.damageFlash * 0.35)})`;
@@ -330,17 +417,33 @@
     }
   }
 
+  function drawWindStreaks(ctx, w, h, wind, timeSec) {
+    const angle = Math.atan2(wind.dirRow, wind.dirCol);
+    const speed = 170;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.22)';
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 14; i++) {
+      const baseX = ((i * 173 + timeSec * speed * (wind.dirCol || 0.3)) % (w + 80) + (w + 80)) % (w + 80) - 40;
+      const baseY = ((i * 97 + timeSec * speed * (wind.dirRow || 0.2)) % (h + 80) + (h + 80)) % (h + 80) - 40;
+      const len = 26 + (i % 3) * 10;
+      ctx.beginPath();
+      ctx.moveTo(baseX, baseY);
+      ctx.lineTo(baseX + Math.cos(angle) * len, baseY + Math.sin(angle) * len);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawFireTile(ctx, x, y, ts, timeSec, seed) {
     const cx = x + ts / 2;
     const cy = y + ts * 0.58;
     const flicker = Math.sin(timeSec * 12 + seed) * (ts * 0.05);
     const flicker2 = Math.cos(timeSec * 16 + seed * 1.7) * (ts * 0.04);
 
-    // Glow bed
     ctx.fillStyle = 'rgba(234, 88, 12, 0.38)';
     ctx.fillRect(x + 1, y + 1, ts - 2, ts - 2);
 
-    // Outer orange flame
     ctx.fillStyle = '#f97316';
     ctx.beginPath();
     ctx.moveTo(x + ts * 0.18, y + ts * 0.85);
@@ -349,7 +452,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // Inner warm yellow tongue
     ctx.fillStyle = '#facc15';
     ctx.beginPath();
     ctx.moveTo(x + ts * 0.32, y + ts * 0.84);
@@ -358,7 +460,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // Bright core
     ctx.fillStyle = '#fef9c3';
     ctx.beginPath();
     ctx.arc(cx, cy + ts * 0.12, ts * 0.12, 0, Math.PI * 2);
@@ -373,13 +474,11 @@
     ctx.save();
     ctx.translate(x, y);
 
-    // Shadow
     ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
     ctx.beginPath();
     ctx.ellipse(0, radius * 0.82, radius * 0.75, radius * 0.35, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Walking legs
     ctx.strokeStyle = '#1f2937';
     ctx.lineWidth = 4;
     ctx.lineCap = 'round';
@@ -390,11 +489,9 @@
     ctx.lineTo(4 - stride * 0.4, radius * 0.72);
     ctx.stroke();
 
-    // Backpack
     ctx.fillStyle = '#78350f';
     ctx.fillRect(-radius * 0.58, -4 + bob, radius * 1.16, radius * 0.62);
 
-    // Torso jacket (bright safety blue/cyan so player stands out against green/orange!)
     ctx.fillStyle = damageFlash > 0.2 ? '#ef4444' : isSprinting ? '#38bdf8' : '#0ea5e9';
     ctx.beginPath();
     ctx.arc(0, bob, radius * 0.58, 0, Math.PI * 2);
@@ -403,19 +500,16 @@
     ctx.lineWidth = 1.6;
     ctx.stroke();
 
-    // Ranger hat / head
     ctx.fillStyle = '#fde68a';
     ctx.beginPath();
     ctx.arc(0, -4 + bob, radius * 0.42, 0, Math.PI * 2);
     ctx.fill();
 
-    // Cap brim facing direction
     ctx.fillStyle = '#facc15';
     ctx.beginPath();
     ctx.arc(dirX * 3.5, -5 + bob + dirY * 2.5, radius * 0.25, 0, Math.PI * 2);
     ctx.fill();
 
-    // Subtle sprint ring
     if (isSprinting && isMoving) {
       ctx.strokeStyle = 'rgba(250, 204, 21, 0.6)';
       ctx.lineWidth = 1.5;
@@ -454,9 +548,14 @@
 
         if (tile === TILE.TREE) ctx.fillStyle = '#133820';
         else if (tile === TILE.ROCK) ctx.fillStyle = '#4b5563';
+        else if (tile === TILE.BUILDING) ctx.fillStyle = '#64748b';
+        else if (tile === TILE.MUD) ctx.fillStyle = '#422e20';
+        else if (tile === TILE.DRY_BRUSH) ctx.fillStyle = '#6b632c';
         else if (tile === TILE.BARRIER || tile === TILE.BRANCH) ctx.fillStyle = '#78350f';
         else if (tile === TILE.PATH) ctx.fillStyle = '#6b5239';
         else if (tile === TILE.BUSH) ctx.fillStyle = '#245c34';
+        else if (tile === TILE.CHECKPOINT) ctx.fillStyle = '#38bdf8';
+        else if (tile === TILE.SUPPLY) ctx.fillStyle = '#4ade80';
         else if (tile === TILE.EVAC) ctx.fillStyle = '#22c55e';
         else ctx.fillStyle = '#1b4027';
 
@@ -469,7 +568,6 @@
       }
     }
 
-    // Start marker
     ctx.fillStyle = '#38bdf8';
     ctx.beginPath();
     ctx.arc(
