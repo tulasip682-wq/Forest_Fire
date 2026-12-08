@@ -1,7 +1,7 @@
 /**
  * js/pathfinding.js
- * Grid-based BFS / A* pathfinding, safe-route scoring,
- * and live Hint Lifeline generation based on current wildfire state.
+ * Grid-based BFS / A* pathfinding, wind & terrain safe-route scoring,
+ * checkpoint-aware goal selection, and live Hint Lifeline generation.
  */
 (function (global) {
   'use strict';
@@ -27,8 +27,7 @@
       const nc = c + d.dc;
       const nr = r + d.dr;
       if (inBounds(levelState, nc, nr)) {
-        const fs = levelState.fireGrid[nr][nc];
-        if (fs === FIRE_STATE.BURNING) return true;
+        if (levelState.fireGrid[nr][nc] === FIRE_STATE.BURNING) return true;
       }
     }
     return false;
@@ -44,6 +43,18 @@
       }
     }
     return false;
+  }
+
+  /**
+   * Checks if tile (c, r) is immediately downwind of an active burning tile.
+   */
+  function isDownwindOfFire(levelState, c, r) {
+    if (!levelState.wind) return false;
+    const { FIRE_STATE } = global.ForestLevels;
+    const upC = c - Math.sign(levelState.wind.dirCol);
+    const upR = r - Math.sign(levelState.wind.dirRow);
+    if (!inBounds(levelState, upC, upR)) return false;
+    return levelState.fireGrid[upR][upC] === FIRE_STATE.BURNING;
   }
 
   /**
@@ -89,7 +100,7 @@
 
   /**
    * A* safe-route finder. Prefers tiles away from fire, warning zones,
-   * and pending branch hazards.
+   * downwind heat plumes, slow mud, and pending collapsing obstacles.
    */
   function findSafePath(levelState, startCol, startRow, goalCol, goalRow, options = {}) {
     const { TILE, FIRE_STATE, isTileWalkable } = global.ForestLevels;
@@ -100,7 +111,12 @@
     const startKey = key(startCol, startRow);
     const goalKey = key(goalCol, goalRow);
 
-    const open = [{ col: startCol, row: startRow, g: 0, f: Math.abs(goalCol - startCol) + Math.abs(goalRow - startRow) }];
+    const open = [{
+      col: startCol,
+      row: startRow,
+      g: 0,
+      f: Math.abs(goalCol - startCol) + Math.abs(goalRow - startRow)
+    }];
     const gScore = new Map([[startKey, 0]]);
     const cameFrom = new Map();
     const closed = new Set();
@@ -139,9 +155,13 @@
 
         let stepCost = 1;
         if (tile === TILE.BUSH) stepCost += 0.6;
+        else if (tile === TILE.MUD) stepCost += 1.1;
+        else if (tile === TILE.DRY_BRUSH) stepCost += 1.3;
+
         if (fire === FIRE_STATE.WARNING) stepCost += 12;
         if (hasAdjacentFire(levelState, nc, nr)) stepCost += 5.5;
         else if (hasAdjacentWarning(levelState, nc, nr)) stepCost += 2.2;
+        if (isDownwindOfFire(levelState, nc, nr)) stepCost += 4.0;
         if (branchSet.has(nKey)) stepCost += 15;
 
         const tentativeG = curr.g + stepCost;
@@ -161,7 +181,6 @@
       }
     }
 
-    // Fallback: if strict warning avoidance blocked every path, try allowing warning tiles with penalty
     if (avoidWarning) {
       return findSafePath(levelState, startCol, startRow, goalCol, goalRow, {
         ...options,
@@ -170,6 +189,57 @@
     }
 
     return null;
+  }
+
+  /**
+   * Returns the current target objective for pathfinding and hints:
+   * nearest reachable unvisited Checkpoint if more are required, otherwise EVAC.
+   */
+  function getActiveGoal(levelState, playerCol, playerRow, options = {}) {
+    const needed = levelState.requiredCheckpoints || 0;
+    const visited = levelState.checkpointsVisited || 0;
+
+    if (visited < needed && Array.isArray(levelState.checkpoints)) {
+      let bestCp = null;
+      let bestLen = Infinity;
+      for (const cp of levelState.checkpoints) {
+        if (cp.visited || cp.lost) continue;
+        const p = findSafePath(levelState, playerCol, playerRow, cp.col, cp.row, options);
+        if (p && p.length < bestLen) {
+          bestLen = p.length;
+          bestCp = cp;
+        }
+      }
+      if (bestCp) {
+        return { col: bestCp.col, row: bestCp.row, isCheckpoint: true, label: bestCp.name };
+      }
+    }
+
+    return { col: levelState.evac.col, row: levelState.evac.row, isCheckpoint: false, label: 'Evacuation Zone' };
+  }
+
+  /**
+   * Verifies that enough objectives (remaining checkpoints + EVAC) remain reachable.
+   */
+  function canCompleteLevelObjectives(levelState, playerCol, playerRow, blockedExtra = null) {
+    if (!hasValidPath(levelState, playerCol, playerRow, levelState.evac.col, levelState.evac.row, blockedExtra)) {
+      return false;
+    }
+
+    const needed = levelState.requiredCheckpoints || 0;
+    const visited = levelState.checkpointsVisited || 0;
+    const remainingNeeded = needed - visited;
+
+    if (remainingNeeded <= 0) return true;
+
+    let reachableCount = 0;
+    for (const cp of levelState.checkpoints) {
+      if (cp.visited || cp.lost) continue;
+      if (hasValidPath(levelState, playerCol, playerRow, cp.col, cp.row, blockedExtra)) {
+        reachableCount++;
+      }
+    }
+    return reachableCount >= remainingNeeded;
   }
 
   function getNearestFireInfo(levelState, col, row) {
@@ -198,7 +268,7 @@
   function computeDangerLevel(levelState, playerCol, playerRow) {
     const info = getNearestFireInfo(levelState, playerCol, playerRow);
     if (info.minDist <= 1.6) return 'CRITICAL';
-    if (info.minDist <= 2.8 || info.activeCount >= 22) return 'HIGH';
+    if (info.minDist <= 2.8 || info.activeCount >= 24) return 'HIGH';
     if (info.minDist <= 4.5 || info.activeCount >= 10) return 'MODERATE';
     return 'LOW';
   }
@@ -222,8 +292,12 @@
    * Generates deterministic, map-accurate guidance for Hint 1, 2, or 3.
    */
   function generateHint(hintNum, levelState, playerCol, playerRow, pendingBranches = []) {
-    const { evac } = levelState;
-    const safePath = findSafePath(levelState, playerCol, playerRow, evac.col, evac.row, {
+    const goal = getActiveGoal(levelState, playerCol, playerRow, {
+      avoidWarning: true,
+      pendingBranches
+    });
+
+    const safePath = findSafePath(levelState, playerCol, playerRow, goal.col, goal.row, {
       avoidWarning: true,
       pendingBranches
     });
@@ -233,7 +307,7 @@
     if (!safePath || safePath.length === 0) {
       return {
         title: hintNum === 1 ? 'FIRE CLUE' : hintNum === 2 ? 'SAFE ROUTE' : 'YOUR NEXT MOVE!',
-        message: 'Warning: Fire is surrounding your immediate position. Move away from flames toward open ground immediately!',
+        message: 'Warning: Flames are closing around your position. Step toward clear ground away from active fire immediately!',
         path: null,
         highlightArea: null,
         waypoint: null,
@@ -241,7 +315,6 @@
       };
     }
 
-    // Look ahead along the safe path
     const midIdx = Math.min(safePath.length - 1, 5);
     const midStep = safePath[midIdx];
     const nextIdx = Math.min(safePath.length - 1, 3);
@@ -250,6 +323,7 @@
     const routeSector = describeSector(levelState, midStep.col, midStep.row);
     const moveDir = describeDirection(midStep.col - playerCol, midStep.row - playerRow);
     const immediateDir = describeDirection(nextStep.col - playerCol, nextStep.row - playerRow);
+    const windNote = levelState.wind ? ` Wind (${levelState.wind.label}) is pushing fire faster downwind.` : '';
 
     if (hintNum === 1) {
       let fireWarningText = 'Keep clear of nearby amber warning tiles.';
@@ -258,9 +332,10 @@
         const fireDir = describeDirection(fireInfo.nearest.col - playerCol, fireInfo.nearest.row - playerRow);
         fireWarningText = `Watch the flames building in the ${fireSector.ns} section (to your ${fireDir}).`;
       }
+      const goalHint = goal.isCheckpoint ? ` Aim toward an open checkpoint (${goal.label}).` : '';
       return {
         title: 'FIRE CLUE',
-        message: `${fireWarningText} A safer passage currently looks open toward the ${routeSector.ns} side.`,
+        message: `${fireWarningText}${windNote} A safer passage currently looks open toward the ${routeSector.ns} side.${goalHint}`,
         path: null,
         highlightArea: null,
         waypoint: null,
@@ -275,9 +350,10 @@
         const fireSector = describeSector(levelState, fireInfo.nearest.col, fireInfo.nearest.row);
         avoidText = ` Avoid the ${fireSector.ns} pockets where fire is actively spreading.`;
       }
+      const targetName = goal.isCheckpoint ? `the ${goal.label} checkpoint` : `the ${targetSector.ns}-${targetSector.ew} corridor`;
       return {
         title: 'SAFE ROUTE',
-        message: `Head ${moveDir} toward the ${targetSector.ns}-${targetSector.ew} corridor (highlighted on your map).${avoidText}`,
+        message: `Head ${moveDir} toward ${targetName} (highlighted on your map).${avoidText}`,
         path: null,
         highlightArea: { col: midStep.col, row: midStep.row, radius: 1.8 },
         waypoint: null,
@@ -288,13 +364,13 @@
     // Hint 3: Escape Guidance + YOUR NEXT MOVE!
     const segment = safePath.slice(0, Math.min(safePath.length, 10));
     const waypoint = segment[segment.length - 1];
-    const distToEvac = safePath.length - 1;
+    const distToGoal = safePath.length - 1;
 
     let nextMoveMsg = '';
-    if (distToEvac <= 4) {
-      nextMoveMsg = `Move ${immediateDir} right into the green Evacuation Zone—the final stretch is clear!`;
+    if (distToGoal <= 4) {
+      nextMoveMsg = `Move ${immediateDir} straight into ${goal.label}—the final stretch is clear!`;
     } else {
-      nextMoveMsg = `Move ${immediateDir} along the glowing green markers toward the ${routeSector.ns} trail (${distToEvac} safe steps to evacuation). Stay clear of any red/amber hazard marks.`;
+      nextMoveMsg = `Move ${immediateDir} along the glowing green markers toward ${goal.label} via the ${routeSector.ns} trail (${distToGoal} safe steps away).`;
     }
 
     return {
@@ -310,6 +386,8 @@
   global.ForestPathfinding = {
     hasValidPath,
     findSafePath,
+    getActiveGoal,
+    canCompleteLevelObjectives,
     computeDangerLevel,
     generateHint
   };
