@@ -1,7 +1,8 @@
 /**
  * js/game.js
- * Core simulation loop, player physics & collision, wildfire spreading,
- * environmental hazards, scoring, pause/restart, and win/lose checks.
+ * Core simulation loop, player physics & collision, wind-driven wildfire spreading,
+ * terrain speed/flammability, checkpoints, supply resources, environmental hazards,
+ * scoring, pause/restart, and win/lose checks.
  */
 (function (global) {
   'use strict';
@@ -24,8 +25,10 @@
     score: 0,
 
     fireSpreadTimer: 0,
+    fireWaveCount: 0,
     triggeredIgnitions: null,
     triggeredBranches: null,
+    triggeredWindShifts: null,
     pendingBranches: [],
     smokeClouds: [],
     particles: [],
@@ -34,6 +37,8 @@
     activeHint: null,
     safeRoutePulse: null,
     routeCheckTimer: 0,
+    statusAlert: null,
+    statusAlertTimer: 0,
 
     keys: {
       up: false,
@@ -145,6 +150,11 @@
       this.keys.sprint = false;
     },
 
+    _setAlert(msg, duration = 3.2) {
+      this.statusAlert = msg;
+      this.statusAlertTimer = duration;
+    },
+
     startLevel(levelId) {
       this.stop();
       const level = global.ForestLevels.createLevelInstance(levelId);
@@ -158,14 +168,17 @@
       this.simTime = 0;
       this.score = 0;
       this.fireSpreadTimer = 0;
+      this.fireWaveCount = 0;
       this.routeCheckTimer = 0;
+      this.statusAlert = null;
+      this.statusAlertTimer = 0;
 
       this.triggeredIgnitions = new Set();
       this.triggeredBranches = new Set();
+      this.triggeredWindShifts = new Set();
       this.pendingBranches = [];
       this.particles = [];
 
-      // Clone smoke clouds
       this.smokeClouds = (level.config.smokeZones || []).map((sz) => ({
         baseX: sz.cx,
         baseY: sz.cy,
@@ -177,17 +190,15 @@
         speed: sz.speed
       }));
 
-      // Reset hints
       this.hintsUsed = [false, false, false];
       this.activeHint = null;
 
-      // Reset player
       const ts = level.tileSize;
       this.player = {
         x: (level.start.col + 0.5) * ts,
         y: (level.start.row + 0.5) * ts,
-        radius: Math.round(ts * 0.28),
-        baseSpeed: levelId === 1 ? 142 : 148,
+        radius: Math.max(9, Math.round(ts * 0.28)),
+        baseSpeed: levelId === 1 ? 142 : levelId <= 4 ? 148 : 150,
         health: 100,
         stamina: 100,
         isMoving: false,
@@ -290,7 +301,8 @@
           smokeClouds: this.smokeClouds,
           pendingBranches: this.pendingBranches,
           activeHint: this.activeHint,
-          safeRoutePulse: this.safeRoutePulse
+          safeRoutePulse: this.safeRoutePulse,
+          inSmoke: this._inSmokeCloud()
         },
         this.simTime
       );
@@ -303,11 +315,17 @@
       this.elapsedTime += dt;
       this.timeLeft = Math.max(0, this.timeLeft - dt);
 
+      if (this.statusAlertTimer > 0) {
+        this.statusAlertTimer = Math.max(0, this.statusAlertTimer - dt);
+        if (this.statusAlertTimer === 0) this.statusAlert = null;
+      }
+
       if (this.timeLeft <= 0) {
         this._triggerLose('The countdown timer expired before you reached the evacuation point.');
         return;
       }
 
+      this._updateWindShifts();
       this._updateSmokeClouds();
       this._updatePlayer(dt);
       if (this.ended) return;
@@ -320,31 +338,50 @@
 
       this._updateParticles(dt);
 
-      // Periodic safe-route check to detect if wildfire cut off all paths
+      // Periodic safe-route & checkpoint accessibility check
       this.routeCheckTimer += dt;
       if (this.routeCheckTimer >= 0.45) {
         this.routeCheckTimer = 0;
-        this._recalculateSafeRoute();
         const pos = this.getPlayerGridPos();
-        const hasPath = global.ForestPathfinding.hasValidPath(
+
+        // Mark unreachable checkpoints as lost
+        if (this.level.checkpoints && this.level.checkpoints.length) {
+          for (const cp of this.level.checkpoints) {
+            if (!cp.visited && !cp.lost) {
+              const reachable = global.ForestPathfinding.hasValidPath(
+                this.level,
+                pos.col,
+                pos.row,
+                cp.col,
+                cp.row
+              );
+              if (!reachable) {
+                cp.lost = true;
+                this._setAlert(`${cp.name} cut off by wildfire!`, 3.5);
+              }
+            }
+          }
+        }
+
+        this._recalculateSafeRoute();
+        const canWin = global.ForestPathfinding.canCompleteLevelObjectives(
           this.level,
           pos.col,
-          pos.row,
-          this.level.evac.col,
-          this.level.evac.row
+          pos.row
         );
-        if (!hasPath) {
+        if (!canWin) {
           this._triggerLose('The spreading wildfire and fallen obstacles cut off every remaining escape route.');
           return;
         }
       }
 
-      // Live score preview
       const hintsCount = this.hintsUsed.filter(Boolean).length;
+      const cpBonus = (this.level.checkpointsVisited || 0) * 180;
       this.score = Math.max(
         0,
         Math.round(
           this.level.config.id * 500 +
+            cpBonus +
             this.timeLeft * 12 +
             this.player.health * 5 -
             hintsCount * 100
@@ -356,14 +393,36 @@
       }
     },
 
+    _updateWindShifts() {
+      const shifts = this.level.config.windShiftSchedule || [];
+      for (let i = 0; i < shifts.length; i++) {
+        const s = shifts[i];
+        if (!this.triggeredWindShifts.has(i) && this.elapsedTime >= s.timeElapsed) {
+          this.triggeredWindShifts.add(i);
+          this.level.wind = {
+            dirCol: s.dirCol,
+            dirRow: s.dirRow,
+            label: s.label,
+            strength: s.strength
+          };
+          global.ForestAudio.playWarning();
+          this._setAlert(`Wind shifted ${s.label}! Watch downwind flames.`, 3.8);
+        }
+      }
+    },
+
     _recalculateSafeRoute() {
       const pos = this.getPlayerGridPos();
+      const goal = global.ForestPathfinding.getActiveGoal(this.level, pos.col, pos.row, {
+        avoidWarning: true,
+        pendingBranches: this.pendingBranches
+      });
       this.safeRoutePulse = global.ForestPathfinding.findSafePath(
         this.level,
         pos.col,
         pos.row,
-        this.level.evac.col,
-        this.level.evac.row,
+        goal.col,
+        goal.row,
         { avoidWarning: true, pendingBranches: this.pendingBranches }
       );
     },
@@ -387,7 +446,7 @@
     },
 
     _updatePlayer(dt) {
-      const { TILE, FIRE_STATE } = global.ForestLevels;
+      const { TILE, FIRE_STATE, getTerrainSpeedMultiplier } = global.ForestLevels;
       const p = this.player;
       const ts = this.level.tileSize;
 
@@ -407,9 +466,13 @@
         p.dirY = iy;
       }
 
-      const inSmoke = this._inSmokeCloud();
+      const gridPosBefore = this.getPlayerGridPos();
+      const tileHere = this.level.tiles[gridPosBefore.row][gridPosBefore.col];
+      const onSafeZone = tileHere === TILE.CHECKPOINT;
+      const inSmoke = !onSafeZone && this._inSmokeCloud();
 
-      // Stamina & Sprint
+      // Stamina & Sprint (limited stamina regen in Levels 6 & 8)
+      const regenRate = this.level.config.limitedStaminaRegen ? (onSafeZone ? 35 : 8) : 20;
       if (this.keys.sprint && p.isMoving && p.stamina > 2 && !inSmoke) {
         p.isSprinting = true;
         p.stamina = Math.max(0, p.stamina - 28 * dt);
@@ -418,15 +481,12 @@
         if (inSmoke) {
           p.stamina = Math.max(0, p.stamina - 22 * dt);
         } else {
-          p.stamina = Math.min(100, p.stamina + 20 * dt);
+          p.stamina = Math.min(100, p.stamina + regenRate * dt);
         }
       }
 
-      const gridPos = this.getPlayerGridPos();
-      const currentTile = this.level.tiles[gridPos.row][gridPos.col];
-      let speed = p.baseSpeed;
+      let speed = p.baseSpeed * getTerrainSpeedMultiplier(tileHere);
       if (p.isSprinting) speed *= 1.42;
-      if (currentTile === TILE.BUSH) speed *= 0.78;
       if (inSmoke) speed *= 0.84;
 
       if (p.isMoving) {
@@ -444,37 +504,78 @@
         }
       }
 
-      // Clamp to playable bounds
       p.x = Math.max(p.radius, Math.min(this.canvas.width - p.radius, p.x));
       p.y = Math.max(p.radius, Math.min(this.canvas.height - p.radius, p.y));
+
+      const posAfter = this.getPlayerGridPos();
+      const tileAfter = this.level.tiles[posAfter.row][posAfter.col];
+
+      // Supply Crate Pickup
+      if (tileAfter === TILE.SUPPLY) {
+        this.level.tiles[posAfter.row][posAfter.col] = TILE.PATH;
+        p.health = Math.min(100, p.health + 22);
+        p.stamina = Math.min(100, p.stamina + 45);
+        global.ForestAudio.playHint();
+        this._setAlert('Supply crate collected! +22 HP & +45 Stamina', 2.6);
+      }
+
+      // Checkpoint / Temporary Safe Zone activation
+      if (tileAfter === TILE.CHECKPOINT) {
+        const cp = (this.level.checkpoints || []).find(
+          (item) => item.col === posAfter.col && item.row === posAfter.row
+        );
+        if (cp && !cp.visited && !cp.lost) {
+          cp.visited = true;
+          this.level.checkpointsVisited += 1;
+          p.health = Math.min(100, p.health + (cp.bonusHealth || 20));
+          p.stamina = Math.min(100, p.stamina + (cp.bonusStamina || 40));
+          global.ForestAudio.playHint();
+          const remaining = Math.max(0, this.level.requiredCheckpoints - this.level.checkpointsVisited);
+          this._setAlert(
+            remaining === 0
+              ? `${cp.name} secured! Evacuation Zone is now UNLOCKED!`
+              : `${cp.name} secured! (${this.level.checkpointsVisited}/${this.level.requiredCheckpoints})`,
+            3.5
+          );
+          this._recalculateSafeRoute();
+        }
+      }
 
       // Check Evacuation Win!
       const evacX = (this.level.evac.col + 0.5) * ts;
       const evacY = (this.level.evac.row + 0.5) * ts;
       if (Math.hypot(p.x - evacX, p.y - evacY) < ts * 0.56) {
-        this._triggerWin();
-        return;
+        if ((this.level.checkpointsVisited || 0) >= (this.level.requiredCheckpoints || 0)) {
+          this._triggerWin();
+          return;
+        } else {
+          this._setAlert(
+            `Visit ${this.level.requiredCheckpoints - this.level.checkpointsVisited} more Safe Checkpoint(s) first!`,
+            2.2
+          );
+        }
       }
 
-      // Check Heat Zone / Warning tile damage
-      const posAfter = this.getPlayerGridPos();
-      const fireHere = this.level.fireGrid[posAfter.row][posAfter.col];
-      let heatDps = 0;
+      // Heat Zone / Warning tile damage (Temporary Safe Zones shield from heat)
+      if (tileAfter !== TILE.CHECKPOINT) {
+        const fireHere = this.level.fireGrid[posAfter.row][posAfter.col];
+        let heatDps = 0;
 
-      if (fireHere === FIRE_STATE.BURNING) {
-        heatDps = 55;
-      } else if (fireHere === FIRE_STATE.WARNING) {
-        heatDps = 7;
-      } else if (this._isAdjacentToBurning(posAfter.col, posAfter.row)) {
-        heatDps = 16;
-      }
+        if (fireHere === FIRE_STATE.BURNING) {
+          heatDps = 55;
+        } else if (fireHere === FIRE_STATE.WARNING) {
+          heatDps = 7;
+        } else if (this._isAdjacentToBurning(posAfter.col, posAfter.row)) {
+          heatDps = 16;
+        }
 
-      if (heatDps > 0) {
-        p.health = Math.max(0, p.health - heatDps * dt);
-        p.damageFlash = 0.85;
-        global.ForestAudio.playDamage();
-        if (p.health <= 0) {
-          this._triggerLose('Extreme wildfire heat and flames depleted your health.');
+        if (heatDps > 0) {
+          p.health = Math.max(0, p.health - heatDps * dt);
+          p.damageFlash = 0.85;
+          global.ForestAudio.playDamage();
+          if (p.health <= 0) {
+            this._triggerLose('Extreme wildfire heat and flames depleted your health.');
+          }
         }
       }
     },
@@ -497,7 +598,6 @@
           const tile = this.level.tiles[row][col];
           const fire = this.level.fireGrid[row][col];
           if (!isTileWalkable(tile, fire)) {
-            // Circle vs Tile AABB check
             const rx = col * ts;
             const ry = row * ts;
             const nearestX = Math.max(rx, Math.min(cx, rx + ts));
@@ -528,13 +628,29 @@
     _updateFireSystem(dt) {
       const { TILE, FIRE_STATE, isTileFlammable } = global.ForestLevels;
       const cfg = this.level.config;
+      const wind = this.level.wind;
 
-      // 1. Advance existing WARNING tiles to BURNING (terrain affects ignition speed)
+      // 1. Advance WARNING tiles to BURNING (terrain + wind affect speed)
       for (let r = 0; r < this.level.rows; r++) {
         for (let c = 0; c < this.level.cols; c++) {
           if (this.level.fireGrid[r][c] === FIRE_STATE.WARNING) {
             const tile = this.level.tiles[r][c];
-            const rate = tile === TILE.PATH ? 0.55 : tile === TILE.BUSH ? 1.35 : 1.0;
+            let rate =
+              tile === TILE.PATH ? 0.55 :
+              tile === TILE.BUSH ? 1.35 :
+              tile === TILE.DRY_BRUSH ? 1.65 : 1.0;
+
+            if (wind) {
+              const upC = c - Math.sign(wind.dirCol);
+              const upR = r - Math.sign(wind.dirRow);
+              if (
+                upC >= 0 && upR >= 0 && upC < this.level.cols && upR < this.level.rows &&
+                this.level.fireGrid[upR][upC] === FIRE_STATE.BURNING
+              ) {
+                rate *= wind.strength || 1.6;
+              }
+            }
+
             this.level.fireTimers[r][c] += dt * rate;
             if (this.level.fireTimers[r][c] >= cfg.fireWarningDuration) {
               this.level.fireGrid[r][c] = FIRE_STATE.BURNING;
@@ -558,6 +674,7 @@
               ir >= 0 && ir < this.level.rows &&
               ic >= 0 && ic < this.level.cols &&
               this.level.tiles[ir][ic] !== TILE.EVAC &&
+              this.level.tiles[ir][ic] !== TILE.CHECKPOINT &&
               this.level.fireGrid[ir][ic] === FIRE_STATE.NONE &&
               isTileFlammable(this.level.tiles[ir][ic])
             ) {
@@ -569,10 +686,11 @@
         }
       }
 
-      // 3. Periodic wildfire spread wave
+      // 3. Periodic wildfire spread wave (wind influences direction & speed)
       this.fireSpreadTimer += dt;
       if (this.fireSpreadTimer >= cfg.fireSpreadInterval) {
         this.fireSpreadTimer = 0;
+        this.fireWaveCount += 1;
         const toWarn = [];
         const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
@@ -586,12 +704,23 @@
                 const tile = this.level.tiles[nr][nc];
                 if (
                   tile !== TILE.EVAC &&
+                  tile !== TILE.CHECKPOINT &&
                   this.level.fireGrid[nr][nc] === FIRE_STATE.NONE &&
                   isTileFlammable(tile)
                 ) {
-                  // Deterministic spread: grass/bush ignite immediately into warning;
-                  // dirt paths near fire also warn, keeping spread steady & predictable.
-                  toWarn.push({ col: nc, row: nr });
+                  let initialTimer = 0;
+                  if (wind) {
+                    const dot = dc * Math.sign(wind.dirCol) + dr * Math.sign(wind.dirRow);
+                    if (dot < 0 && this.fireWaveCount % 2 === 1) {
+                      // Upwind spread pauses every other wave
+                      continue;
+                    }
+                    if (dot > 0) {
+                      // Downwind head start
+                      initialTimer = cfg.fireWarningDuration * 0.35;
+                    }
+                  }
+                  toWarn.push({ col: nc, row: nr, initialTimer });
                 }
               }
             }
@@ -600,14 +729,16 @@
 
         if (toWarn.length > 0) {
           for (const cell of toWarn) {
-            this.level.fireGrid[cell.row][cell.col] = FIRE_STATE.WARNING;
-            this.level.fireTimers[cell.row][cell.col] = 0;
+            if (this.level.fireGrid[cell.row][cell.col] === FIRE_STATE.NONE) {
+              this.level.fireGrid[cell.row][cell.col] = FIRE_STATE.WARNING;
+              this.level.fireTimers[cell.row][cell.col] = cell.initialTimer;
+            }
           }
           global.ForestAudio.playFireCrackle();
         }
       }
 
-      // Ambient fire ember particles
+      // Ambient ember particles
       if (Math.random() < 0.45) {
         const burningCells = [];
         for (let r = 0; r < this.level.rows; r++) {
@@ -623,8 +754,8 @@
           this.particles.push({
             x: (pick.c + 0.25 + Math.random() * 0.5) * ts,
             y: (pick.r + 0.35 + Math.random() * 0.3) * ts,
-            vx: (Math.random() - 0.5) * 14,
-            vy: -18 - Math.random() * 20,
+            vx: (Math.random() - 0.5) * 14 + (wind ? wind.dirCol * 18 : 0),
+            vy: -18 - Math.random() * 20 + (wind ? wind.dirRow * 12 : 0),
             size: 1.8 + Math.random() * 2.2,
             alpha: 0.9,
             life: 0.7 + Math.random() * 0.5,
@@ -639,7 +770,6 @@
       const pos = this.getPlayerGridPos();
       if (pos.col !== col || pos.row !== row) return;
 
-      // Player was standing on a WARNING tile when it ignited!
       this.player.health = Math.max(0, this.player.health - 38);
       this.player.damageFlash = 1.0;
       global.ForestAudio.playDamage();
@@ -699,15 +829,12 @@
         if (br.elapsed >= br.warningDuration) {
           this.pendingBranches.splice(i, 1);
 
-          // Fairness check: only drop branch if a valid escape path still remains!
           const pos = this.getPlayerGridPos();
           const extra = new Set([`${br.col},${br.row}`]);
-          const stillSolvable = global.ForestPathfinding.hasValidPath(
+          const stillSolvable = global.ForestPathfinding.canCompleteLevelObjectives(
             this.level,
             pos.col,
             pos.row,
-            this.level.evac.col,
-            this.level.evac.row,
             extra
           );
 
@@ -715,13 +842,12 @@
             this.level.tiles[br.row][br.col] = TILE.BRANCH;
             global.ForestAudio.playBranchFall();
 
-            // Check if player was standing on that tile
             if (pos.col === br.col && pos.row === br.row) {
               this.player.health = Math.max(0, this.player.health - 28);
               this.player.damageFlash = 1.0;
               global.ForestAudio.playDamage();
               if (this.player.health <= 0) {
-                this._triggerLose('A heavy burning branch struck you as it collapsed.');
+                this._triggerLose('A collapsing tree branch struck you as it fell.');
                 return;
               }
               this._nudgePlayerToSafeNeighbor(br.col, br.row);
@@ -767,10 +893,12 @@
       global.ForestAudio.playWin();
 
       const hintsCount = this.hintsUsed.filter(Boolean).length;
+      const cpBonus = (this.level.checkpointsVisited || 0) * 200;
       const finalScore = Math.max(
         250,
         Math.round(
           this.level.config.id * 1000 +
+            cpBonus +
             this.timeLeft * 18 +
             this.player.health * 7 -
             hintsCount * 120
@@ -782,7 +910,7 @@
       if (
         this.player.health >= 70 &&
         hintsCount <= 1 &&
-        this.timeLeft >= this.level.config.timeLimit * 0.3
+        this.timeLeft >= this.level.config.timeLimit * 0.28
       ) {
         stars = 3;
       }
@@ -817,10 +945,27 @@
       if (!this.level) return null;
       const pos = this.getPlayerGridPos();
       const ts = this.level.tileSize;
-      const evacX = (this.level.evac.col + 0.5) * ts;
-      const evacY = (this.level.evac.row + 0.5) * ts;
-      const distMeters = Math.max(0, Math.round(Math.hypot(evacX - this.player.x, evacY - this.player.y) / ts * 8));
+      const goal = global.ForestPathfinding.getActiveGoal(this.level, pos.col, pos.row, {
+        avoidWarning: false
+      });
+      const goalX = (goal.col + 0.5) * ts;
+      const goalY = (goal.row + 0.5) * ts;
+      const distMeters = Math.max(0, Math.round(Math.hypot(goalX - this.player.x, goalY - this.player.y) / ts * 8));
       const danger = global.ForestPathfinding.computeDangerLevel(this.level, pos.col, pos.row);
+      const inSmoke = this._inSmokeCloud();
+
+      let objectiveText = 'Reach the green Evacuation Zone';
+      if (this.statusAlert) {
+        objectiveText = this.statusAlert;
+      } else if ((this.level.requiredCheckpoints || 0) > 0) {
+        if (this.level.checkpointsVisited < this.level.requiredCheckpoints) {
+          objectiveText = `Visit Safe Checkpoints (${this.level.checkpointsVisited}/${this.level.requiredCheckpoints}) to unlock EVAC`;
+        } else {
+          objectiveText = 'EVAC Unlocked! Reach the green Evacuation Zone';
+        }
+      } else if (inSmoke) {
+        objectiveText = 'Thick Smoke! Vision reduced & stamina draining';
+      }
 
       return {
         levelId: this.level.config.id,
@@ -830,6 +975,11 @@
         score: this.score,
         distMeters,
         danger,
+        windLabel: this.level.wind ? this.level.wind.label : null,
+        checkpointsVisited: this.level.checkpointsVisited || 0,
+        requiredCheckpoints: this.level.requiredCheckpoints || 0,
+        inSmoke,
+        objectiveText,
         health: Math.round(this.player.health),
         stamina: Math.round(this.player.stamina),
         hintsUsed: [...this.hintsUsed]
