@@ -68,10 +68,10 @@
           <div class="help-block">
             <h3>&#128293; Wildfire &amp; Hazards</h3>
             <ul>
-              <li><strong>Amber Warning Glow:</strong> Area is about to catch fire—move away!</li>
-              <li><strong>Active Flames:</strong> Block movement and deal severe heat nearby.</li>
-              <li><strong>Smoke Clouds:</strong> Lower visibility and drain stamina.</li>
-              <li><strong>Falling Branches (Lvl 2):</strong> Watch the pulsing red warning target before impact.</li>
+              <li><strong>Amber Warning Glow:</strong> Area is about to ignite—move clear!</li>
+              <li><strong>Smoke &amp; Wind:</strong> Thick smoke reduces vision; Wind pushes fire faster downwind.</li>
+              <li><strong>Terrain &amp; Safe Zones:</strong> Mud blocks fire; cyan Checkpoints shield &amp; resupply you.</li>
+              <li><strong>Collapsing Obstacles:</strong> Watch pulsing red targets before branches fall.</li>
             </ul>
           </div>
           <div class="help-block">
@@ -92,7 +92,7 @@
           <button id="btn-levels-back" class="btn btn-outline btn-sm">&larr; MAIN MENU</button>
           <div class="screen-title-group">
             <h2>LEVEL SELECTION</h2>
-            <p class="screen-desc">Complete Level 1 to unlock the burning dense forest in Level 2.</p>
+            <p class="screen-desc">8 playable wildfire stages ready. Complete each stage sequentially to unlock the next.</p>
           </div>
           <button id="btn-reset-progress" class="btn btn-danger-outline btn-sm">RESET PROGRESS</button>
         </header>
@@ -102,7 +102,7 @@
         </div>
 
         <div id="levels-grid" class="levels-grid">
-          <!-- Populated dynamically with exactly 2 level cards -->
+          <!-- Populated dynamically with the implemented levels (Levels 1–8) -->
         </div>
       </div>
     </section>
@@ -189,6 +189,14 @@
           <div class="hud-stat">
             <span class="hud-label">FIRE DANGER</span>
             <span id="hud-fire-danger" class="danger-pill danger-low">LOW</span>
+          </div>
+          <div id="hud-wind-stat" class="hud-stat hidden">
+            <span class="hud-label">WIND</span>
+            <span id="hud-wind-value" class="wind-pill">EAST &rarr;</span>
+          </div>
+          <div id="hud-cp-stat" class="hud-stat hidden">
+            <span class="hud-label">CHECKPOINTS</span>
+            <span id="hud-cp-value" class="cp-pill mono">0/2</span>
           </div>
         </div>
 

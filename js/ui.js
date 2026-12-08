@@ -48,6 +48,11 @@
     return `${mins}:${secs}`;
   }
 
+  function getDifficultyClass(difficulty) {
+    const slug = String(difficulty || 'EASY').toLowerCase().replace(/\s+/g, '-');
+    return `diff-${slug}`;
+  }
+
   // ==================== DOM REFERENCES ====================
   const screens = {
     menu: document.getElementById('screen-menu'),
@@ -119,7 +124,7 @@
           ? '&#9654; UNLOCKED'
           : '&#128274; LOCKED';
 
-      const diffClass = lvl.difficulty === 'EASY' ? 'diff-easy' : 'diff-hard';
+      const diffClass = getDifficultyClass(lvl.difficulty);
 
       card.innerHTML = `
         <div class="level-art">
@@ -150,7 +155,7 @@
 
       const handleSelect = () => {
         if (!unlocked) {
-          toast.textContent = 'Complete Level 1 to unlock this level!';
+          toast.textContent = `Complete Level ${Math.max(1, lvl.number - 1)} to unlock this level!`;
           toast.classList.remove('hidden');
           global.ForestAudio.playWarning();
           return;
@@ -182,7 +187,7 @@
 
     const badge = document.getElementById('briefing-diff-badge');
     badge.textContent = lvl.difficulty;
-    badge.className = `diff-badge ${lvl.difficulty === 'EASY' ? 'diff-easy' : 'diff-hard'}`;
+    badge.className = `diff-badge ${getDifficultyClass(lvl.difficulty)}`;
 
     const fillList = (id, items) => {
       const ul = document.getElementById(id);
@@ -230,7 +235,27 @@
     document.getElementById('hud-level-name').textContent = snap.fullTitle;
     const diffBadge = document.getElementById('hud-difficulty');
     diffBadge.textContent = snap.difficulty;
-    diffBadge.className = `diff-badge ${snap.difficulty === 'EASY' ? 'diff-easy' : 'diff-hard'}`;
+    diffBadge.className = `diff-badge ${getDifficultyClass(snap.difficulty)}`;
+
+    if (snap.objectiveText) {
+      document.getElementById('hud-objective').textContent = snap.objectiveText;
+    }
+
+    const windStat = document.getElementById('hud-wind-stat');
+    if (snap.windLabel) {
+      windStat.classList.remove('hidden');
+      document.getElementById('hud-wind-value').textContent = snap.windLabel;
+    } else {
+      windStat.classList.add('hidden');
+    }
+
+    const cpStat = document.getElementById('hud-cp-stat');
+    if (snap.requiredCheckpoints > 0) {
+      cpStat.classList.remove('hidden');
+      document.getElementById('hud-cp-value').textContent = `${snap.checkpointsVisited}/${snap.requiredCheckpoints}`;
+    } else {
+      cpStat.classList.add('hidden');
+    }
 
     const timerEl = document.getElementById('hud-timer');
     timerEl.textContent = formatTime(snap.timeLeft);
@@ -279,10 +304,11 @@
       progress.completedLevels.push(result.levelId);
     }
 
-    let newlyUnlocked = false;
-    if (result.levelId === 1 && !progress.unlockedLevels.includes(2)) {
-      progress.unlockedLevels.push(2);
-      newlyUnlocked = true;
+    let unlockedLevel = null;
+    const nextLvl = global.ForestLevels.getNextLevel(result.levelId);
+    if (nextLvl && !progress.unlockedLevels.includes(nextLvl.id)) {
+      progress.unlockedLevels.push(nextLvl.id);
+      unlockedLevel = nextLvl;
     }
 
     const prevBestScore = progress.bestScores[result.levelId];
@@ -296,44 +322,63 @@
     }
 
     saveProgress(progress);
-    return newlyUnlocked;
+    return unlockedLevel;
   }
 
   function handleWin(result) {
-    const newlyUnlocked = recordCompletion(result);
+    const newlyUnlockedLevel = recordCompletion(result);
+    const nextLvl = global.ForestLevels.getNextLevel(result.levelId);
 
-    if (result.levelId === 1) {
-      lastLevel1Result = result;
-      document.getElementById('win-score').textContent = String(result.score);
-      document.getElementById('win-time').textContent = formatTime(result.completionTime);
-      document.getElementById('win-health').textContent = `${result.healthRemaining}%`;
-      document.getElementById('win-hints').textContent = `${result.hintsUsed} / 3`;
-
-      const stars = document.querySelectorAll('#win-stars .star');
-      stars.forEach((s, idx) => s.classList.toggle('earned', idx < result.stars));
-
-      const banner = document.getElementById('win-unlock-banner');
-      banner.classList.toggle('hidden', !newlyUnlocked && progress.completedLevels.includes(2));
-
-      document.getElementById('btn-win-next').classList.remove('hidden');
-      modals.win.classList.remove('hidden');
-    } else {
-      // Level 2 completed -> Final Victory Screen!
-      const lvl1Score = lastLevel1Result
-        ? lastLevel1Result.score
-        : (progress.bestScores[1] || 0);
-      const lvl1Time = lastLevel1Result
-        ? lastLevel1Result.completionTime
-        : (progress.bestTimes[1] || 0);
-
-      document.getElementById('victory-total-score').textContent = String(lvl1Score + result.score);
-      document.getElementById('victory-total-time').textContent = formatTime(lvl1Time + result.completionTime);
+    // Reserve full-game victory screen for future 12-level completion
+    if (!nextLvl && result.levelId >= global.ForestLevels.TOTAL_PLANNED_LEVELS) {
+      const totalScore = Object.values(progress.bestScores).reduce((acc, s) => acc + s, 0);
+      const totalTime = Object.values(progress.bestTimes).reduce((acc, t) => acc + t, 0);
+      document.getElementById('victory-total-score').textContent = String(totalScore);
+      document.getElementById('victory-total-time').textContent = formatTime(totalTime);
       document.getElementById('victory-lvl2-score').textContent = String(result.score);
       document.getElementById('victory-lvl2-hints').textContent = `${result.hintsUsed} / 3`;
-
       modals.victory.classList.remove('hidden');
       startVictoryConfetti();
+      return;
     }
+
+    if (result.levelId === 1) lastLevel1Result = result;
+
+    document.getElementById('win-score').textContent = String(result.score);
+    document.getElementById('win-time').textContent = formatTime(result.completionTime);
+    document.getElementById('win-health').textContent = `${result.healthRemaining}%`;
+    document.getElementById('win-hints').textContent = `${result.hintsUsed} / 3`;
+
+    const stars = document.querySelectorAll('#win-stars .star');
+    stars.forEach((s, idx) => s.classList.toggle('earned', idx < result.stars));
+
+    const winTitle = document.getElementById('win-title');
+    const winSubtitle = document.getElementById('win-subtitle');
+    const banner = document.getElementById('win-unlock-banner');
+    const btnNext = document.getElementById('btn-win-next');
+    const btnReplay = document.getElementById('btn-win-replay');
+
+    if (nextLvl) {
+      winTitle.textContent = 'ESCAPE SUCCESSFUL!';
+      winSubtitle.textContent = 'You reached the evacuation point safely!';
+      if (newlyUnlockedLevel) {
+        banner.innerHTML = `&#128275; ${newlyUnlockedLevel.fullTitle} UNLOCKED!`;
+        banner.classList.remove('hidden');
+      } else {
+        banner.classList.add('hidden');
+      }
+      btnNext.classList.remove('hidden');
+      btnReplay.textContent = 'REPLAY';
+    } else {
+      // Level 8 completion (current phase finale; Levels 9–12 await in next expansion)
+      winTitle.textContent = 'LEVEL 8 COMPLETED – THE JOURNEY CONTINUES!';
+      winSubtitle.textContent = 'You have survived eight stages of the wildfire. Four more challenges will await in the next expansion.';
+      banner.classList.add('hidden');
+      btnNext.classList.add('hidden');
+      btnReplay.textContent = 'REPLAY LEVEL 8';
+    }
+
+    modals.win.classList.remove('hidden');
   }
 
   function handleLose(info) {
@@ -593,8 +638,10 @@
     // Main Menu
     document.getElementById('btn-play-game').addEventListener('click', () => {
       global.ForestAudio.init();
-      const targetLevel =
-        progress.unlockedLevels.includes(2) && !progress.completedLevels.includes(2) ? 2 : 1;
+      const nextPlayable = global.ForestLevels.LEVELS.find(
+        (lvl) => progress.unlockedLevels.includes(lvl.id) && !progress.completedLevels.includes(lvl.id)
+      );
+      const targetLevel = nextPlayable ? nextPlayable.id : 1;
       openLevelBriefing(targetLevel);
     });
 
@@ -689,7 +736,8 @@
     // Win Overlay
     document.getElementById('btn-win-next').addEventListener('click', () => {
       hideAllOverlays();
-      openLevelBriefing(2);
+      const nextLvl = global.ForestLevels.getNextLevel(selectedLevelId);
+      if (nextLvl) openLevelBriefing(nextLvl.id);
     });
     document.getElementById('btn-win-replay').addEventListener('click', () => {
       hideAllOverlays();
