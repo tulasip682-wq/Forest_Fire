@@ -129,6 +129,16 @@
           ctx.arc(x + ts / 2, y + ts / 2, ts * 0.31, 0, Math.PI * 2);
           ctx.fill();
 
+          if (evacUnlocked) {
+            const beaconR = ts * (0.34 + ((timeSec * 0.7) % 0.25));
+            const beaconAlpha = Math.max(0, 0.65 - ((timeSec * 0.7) % 0.25) * 2.4);
+            ctx.strokeStyle = `rgba(74, 222, 128, ${beaconAlpha})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(x + ts / 2, y + ts / 2, beaconR, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
           ctx.fillStyle = evacUnlocked ? '#052e16' : '#422006';
           ctx.font = `bold ${Math.max(8, Math.floor(ts * 0.22))}px sans-serif`;
           ctx.textAlign = 'center';
