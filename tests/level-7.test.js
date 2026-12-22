@@ -6,6 +6,8 @@ const { TILE, isTileWalkable, isTileFlammable } = global.ForestLevels;
 
 assert(!isTileWalkable(TILE.BUILDING, 0) && !isTileFlammable(TILE.BUILDING), 'Settlement buildings block movement & fire');
 assert(game.level.wind && game.level.config.smokeVisibilityRadius > 0, 'Level 7 combines wind and smoke');
+const buildingCount = game.level.tiles.flat().filter((t) => t === TILE.BUILDING).length;
+assert(buildingCount >= 12, 'Level 7 features abandoned settlement structures');
 
 // Advance 23s: triggers collapsing obstacle & North wind shift
 for (let i = 0; i < 46; i++) game._update(0.5);

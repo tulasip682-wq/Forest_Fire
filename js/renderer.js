@@ -302,12 +302,14 @@
           ctx.lineTo(x + ts * 0.62, y + ts * 0.62);
           ctx.stroke();
         } else if (tile === TILE.BUILDING) {
-          // Abandoned settlement stone/timber wall
-          ctx.fillStyle = '#475569';
+          // Abandoned settlement stone/timber structure with roof ridge
+          ctx.fillStyle = '#334155';
           ctx.fillRect(x + 2, y + 2, ts - 4, ts - 4);
           ctx.fillStyle = '#64748b';
           ctx.fillRect(x + 4, y + 4, ts * 0.42, ts * 0.36);
           ctx.fillRect(x + ts * 0.5, y + ts * 0.48, ts * 0.4, ts * 0.36);
+          ctx.fillStyle = '#78350f';
+          ctx.fillRect(x + 3, y + ts * 0.44, ts - 6, Math.max(3, ts * 0.12));
           ctx.strokeStyle = '#1e293b';
           ctx.lineWidth = 1.5;
           ctx.strokeRect(x + 2, y + 2, ts - 4, ts - 4);

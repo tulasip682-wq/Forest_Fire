@@ -10,6 +10,10 @@ assert(game.level.config.smokeVisibilityRadius > 0, 'Level 8 has reduced smoke v
 assert(game.level.config.limitedStaminaRegen === true, 'Level 8 has limited stamina regen');
 assert(game.level.requiredCheckpoints === 2, 'Level 8 requires 2 safe checkpoints');
 assert(game.level.config.fallingBranchSchedule.length >= 4, 'Level 8 has collapsing obstacles');
+const flatTiles = game.level.tiles.flat();
+assert(flatTiles.includes(global.ForestLevels.TILE.MUD), 'Level 8 includes mud terrain');
+assert(flatTiles.includes(global.ForestLevels.TILE.DRY_BRUSH), 'Level 8 includes dry brush');
+assert(flatTiles.includes(global.ForestLevels.TILE.BUILDING), 'Level 8 includes building ruins');
 
 // Simulate 21s (wind shift + collapsing obstacle)
 for (let i = 0; i < 42; i++) game._update(0.5);
