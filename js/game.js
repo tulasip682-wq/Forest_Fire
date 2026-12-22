@@ -502,16 +502,7 @@
       if (p.isMoving) {
         p.walkPhase += dt * (p.isSprinting ? 18 : 12);
         global.ForestAudio.playStep();
-
-        const nextX = p.x + ix * speed * dt;
-        if (!this._collidesAt(nextX, p.y)) {
-          p.x = nextX;
-        }
-
-        const nextY = p.y + iy * speed * dt;
-        if (!this._collidesAt(p.x, nextY)) {
-          p.y = nextY;
-        }
+        this._tryMoveWithSlide(ix * speed * dt, iy * speed * dt);
       }
 
       p.x = Math.max(p.radius, Math.min(this.canvas.width - p.radius, p.x));
@@ -590,6 +581,38 @@
       }
     },
 
+    _tryMoveWithSlide(dx, dy) {
+      const p = this.player;
+      const slideNudge = Math.max(1.5, Math.abs(dx || dy) * 0.65);
+
+      if (dx !== 0) {
+        if (!this._collidesAt(p.x + dx, p.y)) {
+          p.x += dx;
+        } else if (dy === 0) {
+          if (!this._collidesAt(p.x + dx, p.y - slideNudge)) p.y -= slideNudge * 0.6;
+          else if (!this._collidesAt(p.x + dx, p.y + slideNudge)) p.y += slideNudge * 0.6;
+        }
+      }
+
+      if (dy !== 0) {
+        if (!this._collidesAt(p.x, p.y + dy)) {
+          p.y += dy;
+        } else if (dx === 0) {
+          if (!this._collidesAt(p.x - slideNudge, p.y + dy)) p.x -= slideNudge * 0.6;
+          else if (!this._collidesAt(p.x + slideNudge, p.y + dy)) p.x += slideNudge * 0.6;
+        }
+      }
+    },
+
+    circleIntersectsTile(cx, cy, r, col, row) {
+      const ts = this.level.tileSize;
+      const rx = col * ts;
+      const ry = row * ts;
+      const nearestX = Math.max(rx, Math.min(cx, rx + ts));
+      const nearestY = Math.max(ry, Math.min(cy, ry + ts));
+      return (cx - nearestX) ** 2 + (cy - nearestY) ** 2 < r * r;
+    },
+
     _collidesAt(cx, cy) {
       const { isTileWalkable } = global.ForestLevels;
       const ts = this.level.tileSize;
@@ -607,15 +630,8 @@
           }
           const tile = this.level.tiles[row][col];
           const fire = this.level.fireGrid[row][col];
-          if (!isTileWalkable(tile, fire)) {
-            const rx = col * ts;
-            const ry = row * ts;
-            const nearestX = Math.max(rx, Math.min(cx, rx + ts));
-            const nearestY = Math.max(ry, Math.min(cy, ry + ts));
-            const distSq = (cx - nearestX) ** 2 + (cy - nearestY) ** 2;
-            if (distSq < r * r) {
-              return true;
-            }
+          if (!isTileWalkable(tile, fire) && this.circleIntersectsTile(cx, cy, r, col, row)) {
+            return true;
           }
         }
       }
