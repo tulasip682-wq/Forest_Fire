@@ -47,9 +47,15 @@
           ctx.fillStyle = '#244d30';
           ctx.fillRect(x + ts * 0.22, y + ts * 0.3, 3, 5);
           ctx.fillRect(x + ts * 0.68, y + ts * 0.65, 3, 5);
+          if ((c * 3 + r) % 5 === 0) {
+            ctx.fillStyle = '#2f633e';
+            ctx.fillRect(x + ts * 0.45, y + ts * 0.18, 2, 4);
+          }
         } else if (tile === TILE.PATH) {
+          ctx.fillStyle = '#4a3726';
+          ctx.fillRect(x + 1, y + 1, ts - 2, ts - 2);
           ctx.fillStyle = '#5c4632';
-          ctx.fillRect(x + 2, y + 2, ts - 4, ts - 4);
+          ctx.fillRect(x + 3, y + 3, ts - 6, ts - 6);
           ctx.fillStyle = '#6f553d';
           ctx.fillRect(x + ts * 0.2, y + ts * 0.25, 4, 3);
           ctx.fillRect(x + ts * 0.65, y + ts * 0.7, 5, 3);
@@ -269,12 +275,22 @@
           ctx.arc(x + ts * 0.48, y + ts * 0.45, ts * 0.14, 0, Math.PI * 2);
           ctx.fill();
         } else if (tile === TILE.ROCK) {
+          ctx.fillStyle = 'rgba(0,0,0,0.22)';
+          ctx.beginPath();
+          ctx.ellipse(x + ts * 0.5, y + ts * 0.78, ts * 0.34, ts * 0.13, 0, 0, Math.PI * 2);
+          ctx.fill();
           ctx.fillStyle = '#4b5563';
           drawRoundedRect(ctx, x + ts * 0.14, y + ts * 0.2, ts * 0.72, ts * 0.64, 7);
           ctx.fill();
           ctx.fillStyle = '#6b7280';
           drawRoundedRect(ctx, x + ts * 0.2, y + ts * 0.24, ts * 0.48, ts * 0.34, 4);
           ctx.fill();
+          ctx.strokeStyle = '#374151';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(x + ts * 0.45, y + ts * 0.42);
+          ctx.lineTo(x + ts * 0.62, y + ts * 0.62);
+          ctx.stroke();
         } else if (tile === TILE.BUILDING) {
           // Abandoned settlement stone/timber wall
           ctx.fillStyle = '#475569';
