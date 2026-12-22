@@ -383,10 +383,37 @@
     };
   }
 
+  /**
+   * Summarizes the best currently safe escape route for HUD/diagnostics.
+   */
+  function getSafeRouteSummary(levelState, playerCol, playerRow, pendingBranches = []) {
+    const goal = getActiveGoal(levelState, playerCol, playerRow, {
+      avoidWarning: true,
+      pendingBranches
+    });
+    const path = findSafePath(levelState, playerCol, playerRow, goal.col, goal.row, {
+      avoidWarning: true,
+      pendingBranches
+    });
+    if (!path || path.length === 0) {
+      return { reachable: false, pathLength: 0, nextDirection: null, safeCorridor: null, goal };
+    }
+    const nextStep = path[Math.min(path.length - 1, 2)];
+    const midStep = path[Math.min(path.length - 1, 5)];
+    return {
+      reachable: true,
+      pathLength: path.length - 1,
+      nextDirection: describeDirection(nextStep.col - playerCol, nextStep.row - playerRow),
+      safeCorridor: describeSector(levelState, midStep.col, midStep.row),
+      goal
+    };
+  }
+
   global.ForestPathfinding = {
     hasValidPath,
     findSafePath,
     getActiveGoal,
+    getSafeRouteSummary,
     canCompleteLevelObjectives,
     computeDangerLevel,
     generateHint
