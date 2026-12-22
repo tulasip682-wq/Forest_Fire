@@ -230,9 +230,14 @@ function runCommonLevelChecks(levelId) {
     `Level ${levelId} Hint 3 path contains only walkable non-burning tiles`
   );
 
-  // Verify restart restores all 3 hints
+  // Verify restart restores all 3 hints and initial timer/health
   elements.get('btn-restart').click();
   assert(global.ForestGame.hintsUsed.every((u) => u === false), `Level ${levelId} restart restored 3 hints`);
+  assert(global.ForestGame.player.health === 100, `Level ${levelId} restart restored full health`);
+  assert(
+    global.ForestGame.timeLeft === global.ForestGame.level.config.timeLimit,
+    `Level ${levelId} restart restored timer`
+  );
 
   return { elements, storage };
 }

@@ -723,10 +723,12 @@
       } else if (
         screens.game.classList.contains('active') &&
         global.ForestGame.running &&
-        !global.ForestGame.paused &&
         !global.ForestGame.ended
       ) {
-        if (e.key === '1' || e.key === '2' || e.key === '3') {
+        if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey) {
+          hideAllOverlays();
+          beginGameplay(selectedLevelId);
+        } else if (!global.ForestGame.paused && (e.key === '1' || e.key === '2' || e.key === '3')) {
           handleHintClick(Number(e.key));
         }
       }
