@@ -798,8 +798,17 @@ html, body {
   background: linear-gradient(90deg, #ef4444, #22c55e);
 }
 
+.health-fill.health-critical {
+  background: #ef4444;
+  animation: pulseUrgent 0.55s infinite alternate;
+}
+
 .stamina-fill {
   background: linear-gradient(90deg, #f97316, #facc15);
+}
+
+.stamina-fill.stamina-low {
+  background: #ea580c;
 }
 
 .vital-num {

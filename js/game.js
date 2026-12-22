@@ -998,10 +998,17 @@
       const distMeters = Math.max(0, Math.round(Math.hypot(goalX - this.player.x, goalY - this.player.y) / ts * 8));
       const danger = global.ForestPathfinding.computeDangerLevel(this.level, pos.col, pos.row);
       const inSmoke = this._inSmokeCloud();
+      const tileHere = this.level.tiles[pos.row][pos.col];
+      const fireHere = this.level.fireGrid[pos.row][pos.col];
+      const inHeatZone =
+        tileHere !== global.ForestLevels.TILE.CHECKPOINT &&
+        (fireHere !== global.ForestLevels.FIRE_STATE.NONE || this._isAdjacentToBurning(pos.col, pos.row));
 
       let objectiveText = 'Reach the green Evacuation Zone';
       if (this.statusAlert) {
         objectiveText = this.statusAlert;
+      } else if (inHeatZone) {
+        objectiveText = 'Heat Zone! Move away from nearby flames';
       } else if ((this.level.requiredCheckpoints || 0) > 0) {
         if (this.level.checkpointsVisited < this.level.requiredCheckpoints) {
           objectiveText = `Visit Safe Checkpoints (${this.level.checkpointsVisited}/${this.level.requiredCheckpoints}) to unlock EVAC`;
@@ -1024,6 +1031,7 @@
         checkpointsVisited: this.level.checkpointsVisited || 0,
         requiredCheckpoints: this.level.requiredCheckpoints || 0,
         inSmoke,
+        inHeatZone,
         objectiveText,
         health: Math.round(this.player.health),
         stamina: Math.round(this.player.stamina),

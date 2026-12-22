@@ -277,9 +277,14 @@
     dangerEl.textContent = snap.danger;
     dangerEl.className = `danger-pill danger-${snap.danger.toLowerCase()}`;
 
-    document.getElementById('hud-health-bar').style.width = `${snap.health}%`;
+    const healthBar = document.getElementById('hud-health-bar');
+    healthBar.style.width = `${snap.health}%`;
+    healthBar.classList.toggle('health-critical', snap.health <= 30);
     document.getElementById('hud-health-text').textContent = `${snap.health}%`;
-    document.getElementById('hud-stamina-bar').style.width = `${snap.stamina}%`;
+
+    const staminaBar = document.getElementById('hud-stamina-bar');
+    staminaBar.style.width = `${snap.stamina}%`;
+    staminaBar.classList.toggle('stamina-low', snap.stamina <= 20);
     document.getElementById('hud-stamina-text').textContent = `${snap.stamina}%`;
 
     const remaining = snap.hintsUsed.filter((u) => !u).length;
