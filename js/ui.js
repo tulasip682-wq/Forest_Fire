@@ -185,12 +185,27 @@
   }
 
   // ==================== HOW TO PLAY THIS LEVEL CARD ====================
+  const LEVEL_FOCUS_MAP = {
+    1: 'Focus: Core Movement & Fire Warnings',
+    2: 'Focus: Shifting Routes, Smoke & Falling Branches',
+    3: 'Focus: Thick Smoke & Reduced Visibility',
+    4: 'Focus: Shifting Wind-Driven Fire Spread',
+    5: 'Focus: Multiple Fire Sources & Valley Terrain',
+    6: 'Focus: Temporary Safe Zones & Checkpoints',
+    7: 'Focus: Settlement Ruins, Wind & Collapsing Paths',
+    8: 'Focus: All Survival Mechanics Combined'
+  };
+
   function openLevelBriefing(levelId) {
     selectedLevelId = levelId;
     const lvl = global.ForestLevels.getLevelById(levelId);
 
     document.getElementById('briefing-title').textContent = lvl.fullTitle;
     document.getElementById('briefing-env').textContent = `Environment: ${lvl.environment} • Time Limit: ${formatTime(lvl.timeLimit)}`;
+    const mechanicPill = document.getElementById('briefing-mechanic-pill');
+    if (mechanicPill) {
+      mechanicPill.textContent = LEVEL_FOCUS_MAP[lvl.id] || `Focus: ${lvl.environment}`;
+    }
     document.getElementById('briefing-desc').textContent = lvl.shortDesc;
     document.getElementById('briefing-mission').textContent = lvl.mission;
 
