@@ -390,18 +390,7 @@
         }
       }
 
-      const hintsCount = this.hintsUsed.filter(Boolean).length;
-      const cpBonus = (this.level.checkpointsVisited || 0) * 180;
-      this.score = Math.max(
-        0,
-        Math.round(
-          this.level.config.id * 500 +
-            cpBonus +
-            this.timeLeft * 12 +
-            this.player.health * 5 -
-            hintsCount * 100
-        )
-      );
+      this.score = this.calculateScore(false);
 
       if (this.callbacks.onHudUpdate) {
         this.callbacks.onHudUpdate(this.getHudSnapshot());
@@ -932,33 +921,41 @@
       }
     },
 
+    calculateScore(isFinal = false) {
+      if (!this.level) return 0;
+      const hintsCount = this.hintsUsed.filter(Boolean).length;
+      const cpBonus = (this.level.checkpointsVisited || 0) * (isFinal ? 200 : 180);
+      const base = this.level.config.id * (isFinal ? 1000 : 500);
+      const timeMult = isFinal ? 18 : 12;
+      const healthMult = isFinal ? 7 : 5;
+      const hintPenalty = isFinal ? 120 : 100;
+      return Math.max(
+        isFinal ? 250 : 0,
+        Math.round(base + cpBonus + this.timeLeft * timeMult + this.player.health * healthMult - hintsCount * hintPenalty)
+      );
+    },
+
+    calculateStarRating() {
+      const hintsCount = this.hintsUsed.filter(Boolean).length;
+      if (
+        this.player.health >= 70 &&
+        hintsCount <= 1 &&
+        this.timeLeft >= this.level.config.timeLimit * 0.28
+      ) {
+        return 3;
+      }
+      if (this.player.health >= 45 && hintsCount <= 2) return 2;
+      return 1;
+    },
+
     _triggerWin() {
       this.ended = true;
       this.clearInputs();
       global.ForestAudio.playWin();
 
       const hintsCount = this.hintsUsed.filter(Boolean).length;
-      const cpBonus = (this.level.checkpointsVisited || 0) * 200;
-      const finalScore = Math.max(
-        250,
-        Math.round(
-          this.level.config.id * 1000 +
-            cpBonus +
-            this.timeLeft * 18 +
-            this.player.health * 7 -
-            hintsCount * 120
-        )
-      );
-
-      let stars = 1;
-      if (this.player.health >= 45 && hintsCount <= 2) stars = 2;
-      if (
-        this.player.health >= 70 &&
-        hintsCount <= 1 &&
-        this.timeLeft >= this.level.config.timeLimit * 0.28
-      ) {
-        stars = 3;
-      }
+      const finalScore = this.calculateScore(true);
+      const stars = this.calculateStarRating();
 
       const result = {
         levelId: this.level.config.id,

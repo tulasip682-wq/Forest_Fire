@@ -359,6 +359,7 @@
     }
 
     const prevBestScore = progress.bestScores[result.levelId];
+    const isNewBestScore = prevBestScore !== undefined && result.score > prevBestScore;
     if (prevBestScore === undefined || result.score > prevBestScore) {
       progress.bestScores[result.levelId] = result.score;
     }
@@ -369,11 +370,11 @@
     }
 
     saveProgress(progress);
-    return unlockedLevel;
+    return { unlockedLevel, isNewBestScore };
   }
 
   function handleWin(result) {
-    const newlyUnlockedLevel = recordCompletion(result);
+    const { unlockedLevel: newlyUnlockedLevel, isNewBestScore } = recordCompletion(result);
     const nextLvl = global.ForestLevels.getNextLevel(result.levelId);
 
     // Reserve full-game victory screen for future 12-level completion
@@ -392,6 +393,8 @@
     if (result.levelId === 1) lastLevel1Result = result;
 
     document.getElementById('win-score').textContent = String(result.score);
+    const bestBadge = document.getElementById('win-best-badge');
+    if (bestBadge) bestBadge.classList.toggle('hidden', !isNewBestScore);
     document.getElementById('win-time').textContent = formatTime(result.completionTime);
     document.getElementById('win-health').textContent = `${result.healthRemaining}%`;
     document.getElementById('win-hints').textContent = `${result.hintsUsed} / 3`;
