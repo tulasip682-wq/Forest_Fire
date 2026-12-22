@@ -134,6 +134,21 @@
             break;
         }
       });
+
+      window.addEventListener('blur', () => {
+        this.clearInputs();
+      });
+    },
+
+    getMovementVector() {
+      let ix = (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0);
+      let iy = (this.keys.down ? 1 : 0) - (this.keys.up ? 1 : 0);
+      const mag = Math.hypot(ix, iy);
+      if (mag > 0) {
+        ix /= mag;
+        iy /= mag;
+      }
+      return { ix, iy, isMoving: mag > 0 };
     },
 
     setTouchInput(dir, active) {
@@ -454,14 +469,9 @@
         p.damageFlash = Math.max(0, p.damageFlash - dt * 2.2);
       }
 
-      let ix = (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0);
-      let iy = (this.keys.down ? 1 : 0) - (this.keys.up ? 1 : 0);
-      const mag = Math.hypot(ix, iy);
-
-      p.isMoving = mag > 0;
+      const { ix, iy, isMoving } = this.getMovementVector();
+      p.isMoving = isMoving;
       if (p.isMoving) {
-        ix /= mag;
-        iy /= mag;
         p.dirX = ix;
         p.dirY = iy;
       }
