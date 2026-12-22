@@ -5,6 +5,9 @@ const game = global.ForestGame;
 
 // Level 1 specific checks: initial lock state, smooth movement, fire spread, win unlocks only Level 2
 assert(game.level.cols === 16 && game.level.rows === 12, 'Level 1 dimensions are 16x12');
+assert(Array.isArray(game.level.config.learningObjectives) && game.level.config.learningObjectives.length >= 3, 'Level 1 defines learning objectives');
+assert(game.level.config.fireSpreadInterval >= 6.0, 'Level 1 uses beginner-friendly slow fire spread');
+assert(!global.ForestLevels.isTileWalkable(global.ForestLevels.TILE.TREE, 0), 'Trees block player movement');
 
 const startX = game.player.x;
 game.setTouchInput('right', true);

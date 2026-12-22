@@ -77,6 +77,11 @@
         'The shorter central trail heats up quickly; the northern trail is safer.',
         'Don’t linger right next to flames or heat will reduce your health.'
       ],
+      learningObjectives: [
+        'Master smooth WASD/Arrow movement and obstacle avoidance.',
+        'Recognize amber pre-ignition warnings before flames erupt.',
+        'Compare shorter risky trails against safer northern routes.'
+      ],
       tileSize: 48,
       timeLimit: 90,
       fireSpreadInterval: 6.2,
