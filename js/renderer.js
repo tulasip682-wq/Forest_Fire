@@ -427,6 +427,25 @@
       ctx.beginPath();
       ctx.arc(ex, ey, ts * 1.1, 0, Math.PI * 2);
       ctx.fill();
+
+      // Draw subtle evacuation direction compass indicator at visibility edge when inside smoke
+      if (inSmoke) {
+        const angleToEvac = Math.atan2(ey - player.y, ex - player.x);
+        const compassDist = Math.min(visR * 0.88, Math.hypot(ex - player.x, ey - player.y));
+        const cx = player.x + Math.cos(angleToEvac) * compassDist;
+        const cy = player.y + Math.sin(angleToEvac) * compassDist;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(angleToEvac);
+        ctx.fillStyle = 'rgba(74, 222, 128, 0.78)';
+        ctx.beginPath();
+        ctx.moveTo(8, 0);
+        ctx.lineTo(-5, -5);
+        ctx.lineTo(-5, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
     }
 
     // 9. Animated Wind Streaks (Levels 4, 7, 8)

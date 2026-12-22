@@ -13,6 +13,10 @@ game.player.y = sc.y * game.level.tileSize;
 game._update(0.5);
 assert(game.player.stamina < 100, 'Thick smoke drains player stamina in Level 3');
 assert(game.getHudSnapshot().inSmoke === true, 'HUD reports player inside thick smoke');
+assert(
+  game.getHudSnapshot().objectiveText.toLowerCase().includes('smoke'),
+  'HUD displays smoke warning objective text'
+);
 
 game._triggerWin();
 const saved = JSON.parse(storage.forest_fire_progress_v1);
