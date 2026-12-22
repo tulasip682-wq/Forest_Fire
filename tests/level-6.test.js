@@ -6,6 +6,15 @@ const ts = game.level.tileSize;
 
 assert(game.level.requiredCheckpoints === 2, 'Level 6 requires 2 temporary safe checkpoints');
 assert(!elements.get('hud-cp-stat').classList.contains('hidden'), 'Checkpoints HUD indicator is visible');
+assert(game.getHudSnapshot().objectiveText.includes('Next Safe Zone:'), 'HUD guides player to active checkpoint');
+
+// Verify Supply Crate (+) pickup restores health & stamina
+game.player.health = 65;
+game.player.stamina = 40;
+game.player.x = (6 + 0.5) * ts;
+game.player.y = (10 + 0.5) * ts;
+game._update(0.05);
+assert(game.player.health > 65 && game.player.stamina > 40, 'Supply crate restores health and stamina');
 
 // Reaching EVAC before visiting 2 checkpoints must NOT trigger win
 game.player.x = (game.level.evac.col + 0.5) * ts;

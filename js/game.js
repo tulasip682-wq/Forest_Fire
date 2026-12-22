@@ -1011,7 +1011,7 @@
         objectiveText = 'Heat Zone! Move away from nearby flames';
       } else if ((this.level.requiredCheckpoints || 0) > 0) {
         if (this.level.checkpointsVisited < this.level.requiredCheckpoints) {
-          objectiveText = `Visit Safe Checkpoints (${this.level.checkpointsVisited}/${this.level.requiredCheckpoints}) to unlock EVAC`;
+          objectiveText = `Next Safe Zone: ${goal.label} (${this.level.checkpointsVisited}/${this.level.requiredCheckpoints})`;
         } else {
           objectiveText = 'EVAC Unlocked! Reach the green Evacuation Zone';
         }

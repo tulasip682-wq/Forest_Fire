@@ -6,6 +6,7 @@ const { TILE, getTerrainSpeedMultiplier, isTileFlammable } = global.ForestLevels
 
 assert(game.level.initialFires.length >= 4, 'Level 5 has multiple independent fire sources');
 assert(getTerrainSpeedMultiplier(TILE.MUD) < 0.7, 'Mud terrain slows movement');
+assert(getTerrainSpeedMultiplier(TILE.DRY_BRUSH) < 0.9, 'Dry brush slows movement slightly');
 assert(!isTileFlammable(TILE.MUD), 'Mud terrain acts as a non-flammable firebreak');
 assert(isTileFlammable(TILE.DRY_BRUSH), 'Dry brush terrain is flammable');
 
