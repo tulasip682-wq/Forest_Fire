@@ -8,38 +8,56 @@
 
   const STORAGE_KEY = 'forest_fire_progress_v1';
 
-  const defaultProgress = () => ({
-    unlockedLevels: [1],
-    completedLevels: [],
-    bestScores: {},
-    bestTimes: {}
-  });
-
-  function loadProgress() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return defaultProgress();
-      const parsed = JSON.parse(raw);
+  const ProgressStore = {
+    defaults() {
       return {
-        unlockedLevels: Array.isArray(parsed.unlockedLevels) && parsed.unlockedLevels.length
-          ? parsed.unlockedLevels
-          : [1],
-        completedLevels: Array.isArray(parsed.completedLevels) ? parsed.completedLevels : [],
-        bestScores: parsed.bestScores || {},
-        bestTimes: parsed.bestTimes || {}
+        plannedLevels: global.ForestLevels ? global.ForestLevels.TOTAL_PLANNED_LEVELS : 12,
+        unlockedLevels: [1],
+        completedLevels: [],
+        bestScores: {},
+        bestTimes: {}
       };
-    } catch (_) {
-      return defaultProgress();
-    }
-  }
+    },
 
-  function saveProgress(progress) {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
-    } catch (_) {
-      // Ignore storage quota errors gracefully
+    load() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return this.defaults();
+        const parsed = JSON.parse(raw);
+        return {
+          plannedLevels: global.ForestLevels ? global.ForestLevels.TOTAL_PLANNED_LEVELS : 12,
+          unlockedLevels: Array.isArray(parsed.unlockedLevels) && parsed.unlockedLevels.length
+            ? parsed.unlockedLevels
+            : [1],
+          completedLevels: Array.isArray(parsed.completedLevels) ? parsed.completedLevels : [],
+          bestScores: parsed.bestScores || {},
+          bestTimes: parsed.bestTimes || {}
+        };
+      } catch (_) {
+        return this.defaults();
+      }
+    },
+
+    save(data) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      } catch (_) {
+        // Ignore storage quota errors gracefully
+      }
+    },
+
+    isUnlocked(data, levelId) {
+      return data.unlockedLevels.includes(levelId);
+    },
+
+    isCompleted(data, levelId) {
+      return data.completedLevels.includes(levelId);
     }
-  }
+  };
+
+  const defaultProgress = () => ProgressStore.defaults();
+  const loadProgress = () => ProgressStore.load();
+  const saveProgress = (data) => ProgressStore.save(data);
 
   function formatTime(seconds) {
     const s = Math.max(0, Math.floor(seconds));
@@ -113,8 +131,8 @@
     grid.innerHTML = '';
 
     global.ForestLevels.LEVELS.forEach((lvl) => {
-      const unlocked = progress.unlockedLevels.includes(lvl.id);
-      const completed = progress.completedLevels.includes(lvl.id);
+      const unlocked = ProgressStore.isUnlocked(progress, lvl.id);
+      const completed = ProgressStore.isCompleted(progress, lvl.id);
       const bestScore = progress.bestScores[lvl.id];
       const bestTime = progress.bestTimes[lvl.id];
 
