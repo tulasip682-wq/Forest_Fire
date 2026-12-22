@@ -699,6 +699,15 @@
         } else if (!modals.resetConfirm.classList.contains('hidden')) {
           modals.resetConfirm.classList.add('hidden');
         }
+      } else if (
+        screens.game.classList.contains('active') &&
+        global.ForestGame.running &&
+        !global.ForestGame.paused &&
+        !global.ForestGame.ended
+      ) {
+        if (e.key === '1' || e.key === '2' || e.key === '3') {
+          handleHintClick(Number(e.key));
+        }
       }
     });
 

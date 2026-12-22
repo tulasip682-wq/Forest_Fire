@@ -213,7 +213,12 @@ function runCommonLevelChecks(levelId) {
   [1, 2, 3].forEach((n) => {
     elements.get(`btn-hint-${n}`).click();
     assert(global.ForestGame.hintsUsed[n - 1] === true, `Level ${levelId} Hint ${n} used`);
+    assert(
+      elements.get(`btn-hint-${n}`).disabled === true,
+      `Level ${levelId} Hint ${n} button disabled after single use`
+    );
   });
+  assert(!elements.get('hint-output-box').classList.contains('hidden'), 'Hint 1/2 output box shown');
   assert(!elements.get('next-move-card').classList.contains('hidden'), 'YOUR NEXT MOVE! card shown');
   assert(
     global.ForestGame.activeHint.path.every((pt) =>
