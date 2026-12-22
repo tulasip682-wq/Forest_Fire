@@ -80,6 +80,15 @@
     Object.values(screens).forEach((el) => el.classList.remove('active'));
     if (screens[name]) screens[name].classList.add('active');
     hideAllOverlays();
+    if (name === 'menu') updateMenuProgressSummary();
+  }
+
+  function updateMenuProgressSummary() {
+    const pill = document.getElementById('menu-progress-pill');
+    if (!pill) return;
+    const total = global.ForestLevels.LEVELS.length;
+    const done = progress.completedLevels.filter((id) => id <= total).length;
+    pill.textContent = `${done} / ${total} STAGES COMPLETED`;
   }
 
   function hideAllOverlays() {
@@ -663,6 +672,16 @@
       modals.generalHelp.classList.add('hidden');
     });
 
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (!modals.generalHelp.classList.contains('hidden')) {
+          modals.generalHelp.classList.add('hidden');
+        } else if (!modals.resetConfirm.classList.contains('hidden')) {
+          modals.resetConfirm.classList.add('hidden');
+        }
+      }
+    });
+
     const handleSoundToggle = () => {
       global.ForestAudio.toggle();
       updateSoundButtons();
@@ -785,6 +804,7 @@
     bindEvents();
     setupTouchControls();
     updateSoundButtons();
+    updateMenuProgressSummary();
     startMenuBackground();
   });
 })(window);
