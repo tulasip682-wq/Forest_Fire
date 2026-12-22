@@ -141,6 +141,7 @@
         'Both the northern ridge and southern trail offer longer escape routes.',
         'Move out of smoke clouds to let your stamina recover.'
       ],
+      routeOptions: ['Northern Ridge', 'Central Gorge (Fast/Risky)', 'Southern Trail'],
       tileSize: 44,
       timeLimit: 80,
       fireSpreadInterval: 4.5,
