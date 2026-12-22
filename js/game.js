@@ -638,6 +638,25 @@
       return false;
     },
 
+    getFireStats() {
+      if (!this.level) return { burning: 0, warning: 0, spreadProgress: 0 };
+      const { FIRE_STATE } = global.ForestLevels;
+      let burning = 0;
+      let warning = 0;
+      for (let r = 0; r < this.level.rows; r++) {
+        for (let c = 0; c < this.level.cols; c++) {
+          const fs = this.level.fireGrid[r][c];
+          if (fs === FIRE_STATE.BURNING) burning++;
+          else if (fs === FIRE_STATE.WARNING) warning++;
+        }
+      }
+      const spreadProgress = Math.min(
+        1,
+        this.fireSpreadTimer / Math.max(0.1, this.level.config.fireSpreadInterval)
+      );
+      return { burning, warning, spreadProgress };
+    },
+
     _isAdjacentToBurning(col, row) {
       const { FIRE_STATE } = global.ForestLevels;
       const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];

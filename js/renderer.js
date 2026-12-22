@@ -157,8 +157,12 @@
           }
         }
 
-        // Warning pre-ignition indicator
+        // Warning pre-ignition indicator with live ignition progress arc
         if (fire === FIRE_STATE.WARNING) {
+          const warnRatio = Math.min(
+            1,
+            (level.fireTimers[r][c] || 0) / Math.max(0.1, level.config.fireWarningDuration)
+          );
           const warnPulse = 0.45 + 0.35 * Math.sin(timeSec * 10 + c);
           ctx.fillStyle = `rgba(250, 204, 21, ${warnPulse * 0.55})`;
           ctx.fillRect(x + 1, y + 1, ts - 2, ts - 2);
@@ -166,8 +170,14 @@
           ctx.lineWidth = 2;
           ctx.strokeRect(x + 3, y + 3, ts - 6, ts - 6);
 
+          ctx.strokeStyle = '#ea580c';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(x + ts / 2, y + ts / 2, ts * 0.3, -Math.PI / 2, -Math.PI / 2 + warnRatio * Math.PI * 2);
+          ctx.stroke();
+
           ctx.fillStyle = '#fef08a';
-          ctx.font = `bold ${Math.floor(ts * 0.36)}px sans-serif`;
+          ctx.font = `bold ${Math.floor(ts * 0.34)}px sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText('!', x + ts / 2, y + ts / 2);
